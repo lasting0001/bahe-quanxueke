@@ -269,6 +269,50 @@ body{
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast.error{border-color:var(--orange);box-shadow:0 0 16px rgba(249,115,22,.5)}
 
+/* ==================== 全屏倒数（双人开局） ==================== */
+.countdown{
+  position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:10px;pointer-events:none;
+  background:radial-gradient(circle at 50% 45%,rgba(88,28,135,.55),rgba(6,4,14,.88) 62%);
+  backdrop-filter:blur(3px);
+}
+.countdown.hidden{display:none}
+.countdown::after{
+  content:'';position:absolute;width:min(72vmin,560px);height:min(72vmin,560px);border-radius:50%;
+  border:2px solid rgba(251,191,36,.35);box-shadow:0 0 60px rgba(251,191,36,.28),inset 0 0 70px rgba(168,85,247,.28);
+  animation:cd-ring 1s ease-out infinite;
+}
+@keyframes cd-ring{0%{transform:scale(.82);opacity:.9}100%{transform:scale(1.18);opacity:0}}
+.cd-num{
+  font-size:clamp(110px,26vmin,240px);font-weight:900;line-height:1;
+  color:#fde68a;letter-spacing:4px;margin-bottom:10px;
+  text-shadow:0 0 26px rgba(251,191,36,.9),0 0 70px rgba(168,85,247,.85),0 8px 0 rgba(0,0,0,.35);
+  font-variant-numeric:tabular-nums;
+}
+/* “开始!”两字以上时缩小，避免与下方提示重叠 */
+.cd-num.wide{font-size:clamp(58px,14vmin,148px);letter-spacing:10px}
+.cd-num.pop{animation:cd-pop .62s cubic-bezier(.2,1.5,.4,1)}
+@keyframes cd-pop{
+  0%{transform:scale(.4) rotate(-6deg);opacity:0}
+  45%{transform:scale(1.14) rotate(2deg);opacity:1}
+  100%{transform:scale(1) rotate(0);opacity:1}
+}
+.cd-hint{font-size:clamp(13px,2.4vmin,18px);font-weight:800;letter-spacing:6px;color:#e9d5ff;opacity:.85}
+
+/* ==================== 胜利庆祝特效 ==================== */
+#fx-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:55;pointer-events:none;display:block}
+#fx-canvas.hidden{display:none}
+
+/* 静音开关 */
+.mute-btn{
+  position:fixed;right:14px;bottom:14px;z-index:45;width:42px;height:42px;border-radius:50%;
+  border:1.5px solid rgba(168,85,247,.45);background:rgba(20,14,40,.82);color:#fff;
+  font-size:17px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 4px 16px rgba(0,0,0,.5);transition:.16s;backdrop-filter:blur(4px);
+}
+.mute-btn:hover{border-color:var(--purple-soft);transform:translateY(-2px)}
+.mute-btn.off{opacity:.6;border-color:rgba(148,163,184,.4)}
+
 /* ==================== 响应式 ==================== */
 @media(max-width:720px){
   .screen{padding:12px 10px 30px}
@@ -592,6 +636,18 @@ body{
 <div class="toast" id="toast" role="status"></div>
 <input type="file" id="file-input" accept=".csv,text/csv,text/plain" style="display:none" />
 
+<!-- 全屏倒数 -->
+<div class="countdown hidden" id="countdown" aria-live="assertive">
+  <div class="cd-num" id="cd-num">3</div>
+  <div class="cd-hint" id="cd-hint">准备开始</div>
+</div>
+
+<!-- 胜利庆祝特效画布 -->
+<canvas id="fx-canvas" class="hidden" aria-hidden="true"></canvas>
+
+<!-- 声音开关 -->
+<button class="mute-btn" id="btn-mute" title="声音开关" aria-label="声音开关">🔊</button>
+
 <script>
 'use strict';
 /* ==================================================================
@@ -626,6 +682,10 @@ const CONFIG = {
   ROUND_DELAY: 1250,   // 每题反馈停留时间(ms)
   DUO_REVEAL: 750,     // 双人模式：单方答完停留多久进入自己的下一题(ms)
   DUO_READY_SEC: 3,    // 双人模式：开始前准备倒数（秒）
+  BGM_VOL: 0.30,       // 背景音乐总音量（0~1）
+  BGM_TEMPO: 84,       // 背景音乐速度（BPM）
+  FX_COUNT: 78,        // 胜利庆祝粒子数量
+  FX_DURATION: 6200,   // 胜利庆祝持续时长(ms)
   AI_THINK_MIN: 350,   // AI 思考最短时间(ms)
   AI_THINK_MAX: 750,   // AI 思考最长时间(ms)
   FLAG_STEP: 24,       // 小红旗每得 1 分移动的格距(px, SVG 坐标)，平局不移动
@@ -1457,6 +1517,7 @@ const state = {
   timeLeft:20,          // 当前题剩余秒数
   countdownTimer:null,  // 倒计时 interval 句柄
   finalOutcome:null,    // 结算结果：win/lose/draw，用于结算后表情
+  muted:false,          // 全局静音（BGM + 音效）
   banks:{ pinyin:[], math:[], english:[], custom:[] },
   roundQuestions:[],   // 本局抽取的10道不重复题目
   duoTotal:0,           // 双人模式双方各需作答的题数
@@ -1489,42 +1550,314 @@ function clearTimers(){
   stopDuoTimers();
 }
 
-/* ==================== 音效（Web Audio 程序化合成） ==================== */
-let audioCtx = null;
+/* ==================== 音频：万圣节 BGM + 音效 ====================
+ * 全部由 Web Audio 程序化合成，零外部素材。
+ * 节点图：各音源 → sfxGain / bgmGain → masterGain → destination
+ * ================================================================ */
+let audioCtx=null, masterGain=null, sfxGain=null, bgmGain=null;
+let bgmOn=false, bgmTimer=null, bgmNext=0;
+let noiseBuffer=null;
+const SFX_LOG=[];   // 最近触发的音效记录（测试/排查用）
+
 function unlockAudio(){
   try{
     if(!audioCtx){
       const AC = window.AudioContext || window.webkitAudioContext;
-      if(AC) audioCtx = new AC();
+      if(!AC) return;
+      audioCtx = new AC();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = state.muted ? 0 : 1;
+      masterGain.connect(audioCtx.destination);
+      sfxGain = audioCtx.createGain(); sfxGain.gain.value = 0.9;  sfxGain.connect(masterGain);
+      bgmGain = audioCtx.createGain(); bgmGain.gain.value = 0.0001; bgmGain.connect(masterGain);
     }
-    if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    if(audioCtx.state==='suspended') audioCtx.resume();
   }catch(e){ /* 音频不可用时静默降级 */ }
 }
-function tone(freq, dur, type='sine', vol=0.07, delay=0){
-  if(!audioCtx) return;
+function getNoiseBuffer(){
+  if(!audioCtx) return null;
+  if(noiseBuffer) return noiseBuffer;
+  const len=Math.floor(audioCtx.sampleRate*1.2);
+  const buf=audioCtx.createBuffer(1,len,audioCtx.sampleRate);
+  const d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=Math.random()*2-1;
+  noiseBuffer=buf;
+  return buf;
+}
+// 单个音符：dest=目标总线，t0=绝对起始时间
+function noteAt(dest, t0, o){
+  if(!audioCtx || !dest) return;
   try{
-    const t0 = audioCtx.currentTime + delay;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, t0);
-    gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(vol, t0+0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start(t0);
-    osc.stop(t0+dur+0.03);
+    const dur=Math.max(0.02,o.dur||0.2);
+    const osc=audioCtx.createOscillator();
+    const g=audioCtx.createGain();
+    osc.type=o.type||'sine';
+    osc.frequency.setValueAtTime(o.freq, t0);
+    if(o.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20,o.slideTo), t0+dur);
+    if(o.detune) osc.detune.setValueAtTime(o.detune, t0);
+    const vol=Math.max(0.0003, o.vol||0.08);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0+(o.attack||0.012));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+    let tail=g;
+    if(o.filter){
+      const bq=audioCtx.createBiquadFilter();
+      bq.type=o.filter.type||'lowpass';
+      bq.frequency.setValueAtTime(o.filter.freq||1200, t0);
+      if(o.filter.to) bq.frequency.exponentialRampToValueAtTime(o.filter.to, t0+dur);
+      bq.Q.value=o.filter.q||1;
+      g.connect(bq); tail=bq;
+    }
+    osc.connect(g); tail.connect(dest);
+    if(o.vibrato){
+      const lfo=audioCtx.createOscillator(), lg=audioCtx.createGain();
+      lfo.type='sine';
+      lfo.frequency.value=o.vibrato.rate||5.4;
+      lg.gain.value=o.vibrato.depth||o.freq*0.007;
+      lfo.connect(lg); lg.connect(osc.frequency);
+      lfo.start(t0); lfo.stop(t0+dur+0.08);
+    }
+    osc.start(t0); osc.stop(t0+dur+0.06);
   }catch(e){ /* 忽略音频异常 */ }
 }
+// 噪声（拉绳吱呀 / 风声 / 沙沙声）
+function noiseAt(dest, t0, o){
+  if(!audioCtx || !dest) return;
+  try{
+    const buf=getNoiseBuffer(); if(!buf) return;
+    const dur=Math.max(0.03,o.dur||0.2);
+    const src=audioCtx.createBufferSource(); src.buffer=buf;
+    const bq=audioCtx.createBiquadFilter();
+    bq.type=o.type||'bandpass';
+    bq.frequency.setValueAtTime(o.freq||900, t0);
+    if(o.to) bq.frequency.exponentialRampToValueAtTime(o.to, t0+dur);
+    bq.Q.value=o.q||6;
+    const g=audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0003,o.vol||0.05), t0+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+    src.connect(bq); bq.connect(g); g.connect(dest);
+    src.start(t0); src.stop(t0+dur+0.05);
+  }catch(e){}
+}
+
+/* ---------- 万圣节主题 BGM：A 小调 16 拍循环 ----------
+ * 低音持续 + 特雷门式主旋律（含三全音 D#）+ 钟声 + 低频心跳
+ */
+const BGM_STEP = 60 / 84;                        // 每拍秒数
+const BGM_BEATS = 16;                            // 循环拍数
+const BGM_NOTES = [
+  // 低音持续（每两小节换一次）
+  { b:0,  f:110.00, d:3.4, t:'sine',     v:0.100 },
+  { b:0,  f:164.81, d:3.2, t:'triangle', v:0.026 },
+  { b:4,  f:110.00, d:3.4, t:'sine',     v:0.085 },
+  { b:8,  f:98.00,  d:3.4, t:'sine',     v:0.100 },
+  { b:8,  f:146.83, d:3.2, t:'triangle', v:0.024 },
+  { b:12, f:110.00, d:3.6, t:'sine',     v:0.085 },
+  // 低频心跳
+  { b:0,  f:58, d:0.34, t:'sine', v:0.080, s:44 },
+  { b:1.5,f:52, d:0.28, t:'sine', v:0.048, s:40 },
+  { b:8,  f:58, d:0.34, t:'sine', v:0.080, s:44 },
+  { b:9.5,f:52, d:0.28, t:'sine', v:0.048, s:40 },
+  // 主旋律（特雷门音色，带颤音）
+  { b:0,   f:440.00, d:0.55, t:'sine', v:0.120, vib:1 },
+  { b:1,   f:523.25, d:0.55, t:'sine', v:0.110, vib:1 },
+  { b:2,   f:659.25, d:0.80, t:'sine', v:0.110, vib:1 },
+  { b:3,   f:622.25, d:1.40, t:'sine', v:0.125, vib:1 },  // 三全音，阴森感
+  { b:4.5, f:587.33, d:0.50, t:'sine', v:0.100, vib:1 },
+  { b:5,   f:523.25, d:0.50, t:'sine', v:0.100, vib:1 },
+  { b:6,   f:493.88, d:0.90, t:'sine', v:0.110, vib:1 },
+  { b:7,   f:440.00, d:1.20, t:'sine', v:0.110, vib:1 },
+  { b:8,   f:659.25, d:0.50, t:'sine', v:0.100, vib:1 },
+  { b:9,   f:698.46, d:0.50, t:'sine', v:0.110, vib:1 },
+  { b:10,  f:659.25, d:0.50, t:'sine', v:0.100, vib:1 },
+  { b:11,  f:523.25, d:0.90, t:'sine', v:0.110, vib:1 },
+  { b:12,  f:493.88, d:0.60, t:'sine', v:0.100, vib:1 },
+  { b:13.5,f:415.30, d:1.30, t:'sine', v:0.110, vib:1 },
+  // 钟声点缀
+  { b:0,  f:1318.51, d:1.60, t:'triangle', v:0.030 },
+  { b:8,  f:1046.50, d:1.40, t:'triangle', v:0.028 },
+  { b:12, f:880.00,  d:1.20, t:'triangle', v:0.026 }
+];
+// 调度整段循环：一次排好 16 拍，再在循环结束前补排下一段
+function bgmScheduleLoop(){
+  if(!audioCtx || !bgmOn) return;
+  const t0=bgmNext;
+  for(const n of BGM_NOTES){
+    noteAt(bgmGain, t0+n.b*BGM_STEP, {
+      freq:n.f, dur:n.d, type:n.t, vol:n.v, slideTo:n.s,
+      vibrato: n.vib ? { rate:5.4, depth:n.f*0.007 } : null
+    });
+  }
+  bgmNext += BGM_BEATS*BGM_STEP;
+  const waitMs=Math.max(60, (bgmNext-audioCtx.currentTime-0.6)*1000);
+  bgmTimer=setTimeout(bgmScheduleLoop, waitMs);
+}
+function startBGM(){
+  unlockAudio();
+  if(!audioCtx || bgmOn || state.muted) return;
+  bgmOn=true;
+  bgmNext=audioCtx.currentTime+0.12;
+  try{
+    bgmGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    bgmGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+    bgmGain.gain.exponentialRampToValueAtTime(CONFIG.BGM_VOL, audioCtx.currentTime+1.8);
+  }catch(e){}
+  bgmScheduleLoop();
+}
+function stopBGM(fade){
+  if(bgmTimer){ clearTimeout(bgmTimer); bgmTimer=null; }
+  if(!bgmOn) return;
+  bgmOn=false;
+  if(!audioCtx) return;
+  try{
+    const now=audioCtx.currentTime;
+    const cur=Math.max(0.0002, bgmGain.gain.value);
+    bgmGain.gain.cancelScheduledValues(now);
+    bgmGain.gain.setValueAtTime(cur, now);
+    bgmGain.gain.exponentialRampToValueAtTime(0.0001, now+(fade||0.6));
+  }catch(e){}
+}
+function setMuted(m){
+  state.muted=!!m;
+  unlockAudio();
+  if(audioCtx && masterGain){
+    try{
+      const now=audioCtx.currentTime;
+      const cur=masterGain.gain.value;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setValueAtTime(cur, now);
+      // 线性收敛到 0 / 1，保证静音时彻底无声（指数逼近永远到不了 0）
+      masterGain.gain.linearRampToValueAtTime(state.muted?0:1, now+0.12);
+    }catch(e){}
+  }
+  if(!state.muted && !bgmOn) startBGM();
+  const btn=$('#btn-mute');
+  if(btn){ btn.textContent=state.muted?'🔇':'🔊'; btn.classList.toggle('off', state.muted); }
+}
+
+/* ---------- 音效 ----------
+ * correct 答对：明亮上行琶音 + 高音亮片
+ * wrong   答错：下滑锯齿 + 低频撞击
+ * win     胜利：号角上行 + 收尾大和弦 + 高音闪烁
+ * lose    失败：下行小调 + 低频闷响
+ * draw    平局：中性双音
+ */
 function playSfx(kind){
   unlockAudio();
-  if(kind==='click'){ tone(520,0.05,'square',0.025); }
-  else if(kind==='correct'){ tone(660,0.12,'sine',0.07); tone(880,0.16,'sine',0.06,0.09); }
-  else if(kind==='wrong'){ tone(220,0.20,'sawtooth',0.045); tone(165,0.26,'sawtooth',0.035,0.07); }
-  else if(kind==='pull'){ tone(300,0.09,'triangle',0.04); }
-  else if(kind==='win'){ [523,659,784,1047].forEach((f,i)=>tone(f,0.2,'triangle',0.06,i*0.11)); }
-  else if(kind==='lose'){ [392,330,262].forEach((f,i)=>tone(f,0.24,'sine',0.055,i*0.14)); }
+  if(!audioCtx || state.muted) return;
+  SFX_LOG.push({ kind, at:Date.now() });
+  if(SFX_LOG.length>40) SFX_LOG.shift();
+  const t0=audioCtx.currentTime+0.006;
+  switch(kind){
+    case 'click':
+      noteAt(sfxGain,t0,{freq:660,dur:0.06,type:'triangle',vol:0.055});
+      break;
+    case 'tick':
+      noteAt(sfxGain,t0,{freq:880,dur:0.10,type:'sine',vol:0.10});
+      noteAt(sfxGain,t0,{freq:1320,dur:0.07,type:'sine',vol:0.045});
+      break;
+    case 'go':
+      [523.25,659.25,783.99,1046.5].forEach((f,i)=>noteAt(sfxGain,t0+i*0.05,{freq:f,dur:0.38,type:'triangle',vol:0.115}));
+      noiseAt(sfxGain,t0,{dur:0.36,vol:0.045,freq:1500,to:420,q:1.2});
+      break;
+    case 'correct':
+      [523.25,659.25,783.99,1046.5].forEach((f,i)=>noteAt(sfxGain,t0+i*0.062,{freq:f,dur:0.22,type:'triangle',vol:0.105}));
+      noteAt(sfxGain,t0+0.26,{freq:1567.98,dur:0.40,type:'sine',vol:0.05});
+      noteAt(sfxGain,t0+0.26,{freq:2093.00,dur:0.24,type:'sine',vol:0.028});
+      break;
+    case 'wrong':
+      noteAt(sfxGain,t0,{freq:196,dur:0.30,type:'sawtooth',vol:0.085,slideTo:110,filter:{type:'lowpass',freq:1200,to:420}});
+      noteAt(sfxGain,t0+0.02,{freq:185,dur:0.30,type:'square',vol:0.045,slideTo:98,detune:-18});
+      noteAt(sfxGain,t0+0.05,{freq:70,dur:0.38,type:'sine',vol:0.095,slideTo:46});
+      break;
+    case 'pull':
+      noiseAt(sfxGain,t0,{dur:0.22,vol:0.05,freq:700,to:1600,q:7});
+      break;
+    case 'win':
+      [[523.25,0],[659.25,0.12],[783.99,0.24],[1046.5,0.36]].forEach(([f,d])=>
+        noteAt(sfxGain,t0+d,{freq:f,dur:0.30,type:'triangle',vol:0.125}));
+      [523.25,659.25,783.99,1046.5].forEach(f=>
+        noteAt(sfxGain,t0+0.52,{freq:f,dur:1.5,type:'triangle',vol:0.08}));
+      noteAt(sfxGain,t0+0.52,{freq:261.63,dur:1.5,type:'sine',vol:0.09});
+      [1567.98,2093.00,2637.02].forEach((f,i)=>
+        noteAt(sfxGain,t0+0.72+i*0.09,{freq:f,dur:0.5,type:'sine',vol:0.032}));
+      noiseAt(sfxGain,t0+0.5,{dur:0.55,vol:0.028,freq:2800,to:9000,type:'highpass',q:1});
+      break;
+    case 'lose':
+      [392.00,329.63,261.63].forEach((f,i)=>
+        noteAt(sfxGain,t0+i*0.18,{freq:f,dur:0.55,type:'sine',vol:0.10,filter:{type:'lowpass',freq:1600,to:700}}));
+      noteAt(sfxGain,t0+0.50,{freq:130.81,dur:1.0,type:'triangle',vol:0.07});
+      break;
+    case 'draw':
+      noteAt(sfxGain,t0,{freq:659.25,dur:0.28,type:'sine',vol:0.10});
+      noteAt(sfxGain,t0+0.20,{freq:587.33,dur:0.48,type:'sine',vol:0.10});
+      noteAt(sfxGain,t0+0.20,{freq:293.66,dur:0.48,type:'triangle',vol:0.05});
+      break;
+  }
+}
+
+/* ==================== 胜利庆祝特效（canvas 粒子） ==================== */
+let fxRaf=null, fxParts=[], fxEndAt=0;
+function stopCelebrate(){
+  if(fxRaf){ cancelAnimationFrame(fxRaf); fxRaf=null; }
+  fxParts=[];
+  const cv=$('#fx-canvas');
+  if(cv){
+    const ctx=cv.getContext('2d');
+    if(ctx) ctx.clearRect(0,0,cv.width,cv.height);
+    cv.classList.add('hidden');
+  }
+}
+function celebrate(){
+  const cv=$('#fx-canvas');
+  if(!cv) return;
+  const ctx=cv.getContext('2d');
+  if(!ctx) return;
+  cv.classList.remove('hidden');
+  const dpr=Math.min(2, window.devicePixelRatio||1);
+  const W=cv.clientWidth||window.innerWidth;
+  const H=cv.clientHeight||window.innerHeight;
+  cv.width=Math.floor(W*dpr); cv.height=Math.floor(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const glyphs=['🎃','👻','🦇','⭐','🍬','🕷️'];
+  const colors=['#fbbf24','#a855f7','#f472b6','#34d399','#fb923c','#e0e7ff'];
+  fxParts=[];
+  for(let i=0;i<CONFIG.FX_COUNT;i++){
+    const useGlyph=Math.random()<0.42;
+    fxParts.push({
+      x:Math.random()*W,
+      y:-30-Math.random()*H*0.75,
+      vx:(Math.random()-0.5)*46,
+      vy:70+Math.random()*130,
+      s:useGlyph ? 14+Math.random()*14 : 7+Math.random()*9,
+      rot:Math.random()*Math.PI*2,
+      vr:(Math.random()-0.5)*4.2,
+      color:colors[i%colors.length],
+      glyph:useGlyph ? glyphs[Math.floor(Math.random()*glyphs.length)] : null
+    });
+  }
+  fxEndAt=performance.now()+CONFIG.FX_DURATION;
+  if(fxRaf) cancelAnimationFrame(fxRaf);
+  let last=performance.now();
+  const tick=(now)=>{
+    const dt=Math.min(0.05,(now-last)/1000); last=now;
+    ctx.clearRect(0,0,W,H);
+    for(const p of fxParts){
+      p.vy+=52*dt;
+      p.x+=p.vx*dt; p.y+=p.vy*dt; p.rot+=p.vr*dt;
+      if(p.y>H+40){ p.y=-30; p.x=Math.random()*W; p.vy=70+Math.random()*110; }
+      ctx.save();
+      ctx.translate(p.x,p.y);
+      ctx.rotate(p.rot);
+      if(p.glyph){ ctx.font=p.s+'px serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(p.glyph,0,0); }
+      else { ctx.fillStyle=p.color; ctx.fillRect(-p.s/2,-p.s/4,p.s,p.s/2); }
+      ctx.restore();
+    }
+    if(now<fxEndAt){ fxRaf=requestAnimationFrame(tick); }
+    else { stopCelebrate(); }
+  };
+  fxRaf=requestAnimationFrame(tick);
 }
 
 /* ==================== 题库生成 ==================== */
@@ -1679,8 +2012,10 @@ function showScreen(name){
   // 返回首页时必须关闭结算弹层并停止倒计时，否则弹层/计时器会残留
   if(name==='menu'){
     $('#overlay').classList.add('hidden');
+    $('#countdown').classList.add('hidden');
     stopCountdown();
     stopDuoTimers();
+    stopCelebrate();
   }
 }
 function showToast(msg, isError=false){
@@ -1882,6 +2217,8 @@ function startGame(opts){
   state.finished=false; state.finalOutcome=null; state.locked=false; state.lastQuestion=null;
   state.question=null;
   $('#overlay').classList.add('hidden');
+  $('#countdown').classList.add('hidden');
+  stopCelebrate();
   // 面板切换：双人模式右侧变成玩家2 的独立答题区
   $('#qa-row').classList.toggle('duo', duo);
   $('#score-row').classList.toggle('duo', duo);
@@ -1957,7 +2294,7 @@ function setupDuo(){
   renderDuoQuestion('p1');
   renderDuoQuestion('p2');
   renderDots(); renderRope(); renderDuoProgress();
-  // 准备倒数：双方同时就位后一起开始
+  // 准备倒数：全屏大字 3 → 2 → 1 → 开始!
   const begin=()=>{
     state.duoReady=true;
     $('#cheer').textContent='开始！各答各的题，答对多者获胜';
@@ -1968,14 +2305,41 @@ function setupDuo(){
   };
   let n2=CONFIG.DUO_READY_SEC;
   if(n2<=0){ begin(); return; }
-  $('#cheer').textContent=`准备… ${n2}`;
-  const tick=()=>{
-    if(state.finished || state.mode!=='duo') return;
-    n2--;
-    if(n2>0){ $('#cheer').textContent=`准备… ${n2}`; later(tick, 1000); }
-    else begin();
+  startReadyCountdown(n2, begin);
+}
+// 全屏倒数：数字逐秒弹入，最后闪“开始!”再收起遮罩
+function startReadyCountdown(seconds, onGo){
+  const wrap=$('#countdown'), num=$('#cd-num'), hint=$('#cd-hint');
+  if(!wrap || !num){ onGo(); return; }
+  wrap.classList.remove('hidden');
+  hint.textContent='准备开始';
+  const pop=(txt)=>{
+    num.textContent=txt;
+    num.classList.toggle('wide', txt.length>1);
+    num.classList.remove('pop');
+    void num.offsetWidth;   // 重置动画
+    num.classList.add('pop');
   };
-  later(tick, 1000);
+  let n=seconds;
+  const step=()=>{
+    if(state.finished || state.mode!=='duo'){ wrap.classList.add('hidden'); return; }
+    if(n>0){
+      pop(String(n));
+      playSfx('tick');
+      $('#cheer').textContent=`准备… ${n}`;
+      n--;
+      later(step, 1000);
+    }else{
+      pop('开始!');
+      playSfx('go');
+      hint.textContent='开始答题';
+      later(()=>{
+        wrap.classList.add('hidden');
+        onGo();
+      }, 520);
+    }
+  };
+  step();
 }
 function renderDuoProgress(){
   if(state.mode!=='duo' || !state.duo) return;
@@ -2197,7 +2561,10 @@ function finish(outcome){
   stopCountdown();
   stopDuoTimers();
   renderRope();
-  playSfx(outcome==='win'?'win':outcome==='lose'?'lose':'click');
+  // 结算音效：胜利 / 失败 / 平局各一套
+  playSfx(outcome==='win'?'win':outcome==='lose'?'lose':'draw');
+  // 胜利礼花庆祝
+  if(outcome==='win') celebrate();
   const duo=state.mode==='duo';
   const emoji = outcome==='win'?'🏆':outcome==='lose'?(duo?'🎉':'👻'):'🤝';
   const title = duo
@@ -2223,6 +2590,12 @@ function finish(outcome){
 
 /* ==================== 事件绑定 ==================== */
 function bindEvents(){
+  // 首次交互后启动音频（浏览器自动播放策略要求用户手势）
+  const bootAudio=()=>{ unlockAudio(); if(!state.muted) startBGM(); };
+  document.addEventListener('pointerdown', bootAudio, { once:true });
+  document.addEventListener('keydown', bootAudio, { once:true });
+  // 声音开关
+  $('#btn-mute').addEventListener('click',()=>{ setMuted(!state.muted); });
   // 学科选择
   $$('#subject-row .subject-btn[data-subject]').forEach(btn=>{
     btn.addEventListener('click',()=>{
@@ -2318,6 +2691,12 @@ window.__BAHE_TEST__ = {
   renderDuoQuestion, startDuoTimer, stopDuoTimers,
   renderFaces, renderRope, renderDots, buildRopeMarks,
   startCountdown, stopCountdown, renderTimer,
+  // 音频 / 特效
+  playSfx, startBGM, stopBGM, setMuted, celebrate, stopCelebrate, startReadyCountdown,
+  SFX_LOG, BGM_NOTES, BGM_STEP, BGM_BEATS,
+  getAudio:()=>({ audioCtx, masterGain, sfxGain, bgmGain, bgmOn, bgmTimer, muted:state.muted }),
+  getFx:()=>({ parts:fxParts.length, running:!!fxRaf, endAt:fxEndAt,
+    canvasVisible: !$('#fx-canvas').classList.contains('hidden') }),
   setDelay:(ms)=>{ CONFIG.ROUND_DELAY=ms; },
   setDuoReveal:(ms)=>{ CONFIG.DUO_REVEAL=ms; },
   setReadySec:(sec)=>{ CONFIG.DUO_READY_SEC=sec; },
