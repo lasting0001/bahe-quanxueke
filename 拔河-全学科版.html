@@ -46,6 +46,16 @@ body{
 
 /* ==================== 首页 ==================== */
 .menu-wrap{max-width:920px;margin:0 auto}
+/* 全屏按钮（仅首页） */
+#screen-menu{position:relative}
+.fs-btn{
+  position:absolute;top:6px;right:12px;z-index:20;
+  display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:20px;cursor:pointer;
+  border:1.5px solid rgba(168,85,247,.45);background:rgba(20,14,40,.8);color:#e9d5ff;
+  font-size:12px;font-weight:800;letter-spacing:1px;transition:.16s;backdrop-filter:blur(4px);
+}
+.fs-btn:hover{border-color:var(--purple-soft);color:#fff;transform:translateY(-1px)}
+.fs-btn.on{background:rgba(168,85,247,.3);border-color:var(--purple);color:#fff;box-shadow:0 0 14px rgba(168,85,247,.5)}
 .hero{width:100%;max-width:640px;margin:0 auto 6px;filter:drop-shadow(0 0 14px rgba(168,85,247,.35))}
 .hero svg{width:100%;height:auto;display:block}
 .title{
@@ -236,22 +246,63 @@ body{
 }
 .overlay.hidden{display:none}
 .dialog{
-  width:min(420px,94vw);border-radius:22px;padding:28px 22px;text-align:center;
+  width:min(460px,94vw);border-radius:22px;padding:24px 22px 20px;text-align:center;
   border:1.5px solid var(--purple);background:linear-gradient(160deg,rgba(50,30,90,.97),rgba(16,12,32,.98));
   box-shadow:0 0 50px rgba(168,85,247,.35),var(--shadow);
   animation:pop .35s cubic-bezier(.34,1.56,.64,1);
+  display:flex;flex-direction:column;max-height:92vh;
 }
+.dialog.wide{width:min(760px,96vw)}
 @keyframes pop{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
-.dialog-emoji{font-size:56px;filter:drop-shadow(0 0 16px rgba(168,85,247,.8))}
-.dialog h2{font-size:28px;margin:8px 0;color:var(--purple-soft);text-shadow:0 0 14px rgba(168,85,247,.7)}
-.dialog p{color:var(--muted);font-size:14px;line-height:1.6}
+.dialog-emoji{font-size:52px;line-height:1.1;filter:drop-shadow(0 0 16px rgba(168,85,247,.8));flex:none}
+.dialog h2{font-size:26px;margin:6px 0;color:var(--purple-soft);text-shadow:0 0 14px rgba(168,85,247,.7);flex:none}
+.dialog p{color:var(--muted);font-size:14px;line-height:1.6;flex:none}
 .result-stats{
-  display:flex;justify-content:center;gap:10px;margin:18px 0;flex-wrap:wrap;
+  display:flex;justify-content:center;gap:10px;margin:14px 0;flex-wrap:wrap;flex:none;
 }
 .stat{padding:8px 14px;border-radius:12px;background:rgba(168,85,247,.12);border:1px solid var(--line)}
 .stat b{display:block;font-size:20px;color:var(--gold)}
 .stat span{font-size:11px;color:var(--muted)}
-.dialog-btns{display:flex;gap:10px;justify-content:center;margin-top:8px}
+
+/* 错题回顾 */
+.review{
+  display:flex;flex-direction:column;min-height:0;flex:1 1 auto;
+  border-top:1px solid var(--line-soft);padding-top:10px;margin-bottom:4px;text-align:left;
+}
+.review.hidden{display:none}
+.review-title{font-size:13px;font-weight:800;color:var(--gold);letter-spacing:1px;text-align:center;margin-bottom:8px;flex:none}
+.review-body{overflow-y:auto;min-height:0;flex:1 1 auto;padding-right:4px;overscroll-behavior:contain;
+  box-shadow:inset 0 -16px 14px -12px rgba(10,7,22,.95),inset 0 14px 14px -12px rgba(10,7,22,.75)}
+.review-body::-webkit-scrollbar{width:6px}
+.review-body::-webkit-scrollbar-thumb{background:rgba(168,85,247,.45);border-radius:3px}
+.review-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.review-col{min-width:0}
+.review-col-head{
+  display:flex;justify-content:space-between;align-items:center;gap:6px;
+  font-size:12px;font-weight:800;color:var(--purple-soft);
+  padding:5px 8px;border-radius:9px;background:rgba(168,85,247,.14);margin-bottom:6px;
+}
+.review-col.p2 .review-col-head{color:#67e8f9;background:rgba(34,211,238,.12)}
+.review-col-head em{font-style:normal;font-size:11px;color:var(--muted);font-weight:700}
+.review-item{
+  padding:7px 9px;border-radius:10px;margin-bottom:6px;
+  background:rgba(15,10,30,.55);border:1px solid var(--line-soft);
+}
+.ri-top{display:flex;gap:6px;align-items:baseline}
+.ri-no{
+  flex:none;font-size:10px;font-weight:800;color:#c4b5fd;background:rgba(168,85,247,.2);
+  border-radius:6px;padding:1px 5px;
+}
+.ri-q{font-size:13px;font-weight:700;color:#fff;word-break:break-word;line-height:1.35}
+.ri-a{font-size:11px;margin-top:4px;display:flex;gap:8px;flex-wrap:wrap;line-height:1.4}
+.ri-no-a,.ri-ok{color:var(--muted)}
+.ri-ok{color:var(--green-soft);font-weight:700}
+.ri-bad{color:#fb7185;font-weight:800}
+.review-empty{
+  font-size:12px;color:var(--green-soft);text-align:center;padding:14px 6px;
+  border:1px dashed rgba(16,185,129,.35);border-radius:10px;background:rgba(16,185,129,.06);
+}
+.dialog-btns{display:flex;gap:10px;justify-content:center;margin-top:6px;flex:none;border-top:1px solid var(--line-soft);padding-top:10px}
 .btn-big{
   padding:11px 20px;border:none;border-radius:12px;cursor:pointer;color:#fff;
   font-size:14px;font-weight:800;transition:.16s;
@@ -338,6 +389,24 @@ body{
   .score-row.duo .dots{gap:3px}
   .score-row.duo .score-label{font-size:11px}
   .score-row.duo{gap:8px}
+  /* 结算弹层与错题列表紧凑化（双人仍保持左右两列） */
+  .dialog{padding:16px 12px 14px}
+  .dialog-emoji{font-size:42px}
+  .dialog h2{font-size:21px;margin:4px 0}
+  .dialog p{font-size:12px;line-height:1.5}
+  .result-stats{gap:6px;margin:10px 0;display:grid;grid-template-columns:repeat(2,1fr)}
+  .stat{padding:6px 9px}
+  .stat b{font-size:16px}
+  .stat span{font-size:10px}
+  .review-title{font-size:12px;margin-bottom:6px}
+  .review-cols{gap:7px}
+  .review-col-head{font-size:11px;padding:4px 6px}
+  .review-item{padding:6px 7px;margin-bottom:5px}
+  .ri-no{font-size:9px;padding:0 4px}
+  .ri-q{font-size:11.5px;line-height:1.3}
+  .ri-a{font-size:10px;gap:4px;margin-top:3px}
+  .review-empty{font-size:11px;padding:10px 4px}
+  .fs-btn{padding:6px 10px;font-size:11px;top:4px;right:8px}
 }
 @media(max-width:340px){
   .score-row.duo .dot{width:7px;height:7px}
@@ -458,6 +527,14 @@ body{
 
   <!-- ============ 界面一：难度选择 ============ -->
   <section id="screen-menu" class="screen active">
+    <!-- 全屏按钮 -->
+    <button class="fs-btn" id="btn-fullscreen" title="全屏" aria-label="进入全屏">
+      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+        <path id="fs-ico" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span id="fs-label">全屏</span>
+    </button>
     <div class="menu-wrap">
       <div class="hero">
         <svg viewBox="0 0 640 160" aria-label="男孩与幽灵拔河插画">
@@ -511,7 +588,7 @@ body{
           </button>
           <button class="opp-card duo" id="btn-duo" data-mode="duo">
             <span class="opp-badge">✅</span><span class="opp-icon">👥</span>
-            <span class="opp-name">双人对战</span><span class="opp-rate">轮流答题</span>
+            <span class="opp-name">双人对战</span><span class="opp-rate">同题同时答</span>
           </button>
         </div>
       </div>
@@ -621,11 +698,16 @@ body{
 
 <!-- 结算弹层 -->
 <div id="overlay" class="overlay hidden">
-  <div class="dialog">
+  <div class="dialog" id="result-dialog">
     <div class="dialog-emoji" id="result-emoji">🏆</div>
     <h2 id="result-title">你赢了！</h2>
     <p id="result-desc"></p>
     <div class="result-stats" id="result-stats"></div>
+    <!-- 错题回顾 -->
+    <div class="review" id="review">
+      <div class="review-title" id="review-title">📝 错题回顾</div>
+      <div class="review-body" id="review-body"></div>
+    </div>
     <div class="dialog-btns">
       <button class="btn-big purple" id="btn-again">再玩一次</button>
       <button class="btn-big green" id="btn-back">返回主页</button>
@@ -1510,6 +1592,7 @@ const state = {
   playerScore:0,
   aiScore:0,
   results:[],           // 每题答题记录：[{player:bool|null, ai:bool|null}, ...]，null=已出题未作答
+  review:[],            // 人机模式的错题明细（结算时列出）
   question:null,
   lastQuestion:null,
   locked:false,
@@ -2026,6 +2109,43 @@ function showToast(msg, isError=false){
   clearTimeout(el._timer);
   el._timer=setTimeout(()=>el.classList.remove('show'), 2600);
 }
+/* ==================== 全屏切换（首页按钮） ==================== */
+function fsElement(){
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+function syncFsButton(){
+  const btn=$('#btn-fullscreen');
+  if(!btn) return;
+  const on=!!fsElement();
+  btn.classList.toggle('on', on);
+  const label=$('#fs-label');
+  if(label) label.textContent = on ? '退出全屏' : '全屏';
+  const ico=$('#fs-ico');
+  if(ico) ico.setAttribute('d', on
+    ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5'      // 向内：退出
+    : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');   // 向外：进入
+  btn.title = on ? '退出全屏' : '全屏';
+  btn.setAttribute('aria-label', on ? '退出全屏' : '进入全屏');
+}
+function toggleFullscreen(){
+  try{
+    if(fsElement()){
+      const exit=document.exitFullscreen || document.webkitExitFullscreen;
+      if(exit){
+        const r=exit.call(document);
+        if(r && r.catch) r.catch(()=>{});
+      }
+      return;
+    }
+    const el=document.documentElement;
+    const req=el.requestFullscreen || el.webkitRequestFullscreen;
+    if(!req){ showToast('当前浏览器不支持全屏', true); return; }
+    const r=req.call(el);
+    if(r && r.catch) r.catch(()=>showToast('浏览器阻止了全屏，请再点一次', true));
+  }catch(e){
+    showToast('全屏切换失败', true);
+  }
+}
 function buildRain(){
   const root=$('#rain');
   root.innerHTML='';
@@ -2213,12 +2333,16 @@ function startGame(opts){
   state.maxRounds=lv.maxRounds;
   state.rope=0; state.round=0; state.playerScore=0; state.aiScore=0;
   state.results=[];
+  state.review=[];
   state.duo=null; state.duoReady=false; state.duoTotal=0;
   state.finished=false; state.finalOutcome=null; state.locked=false; state.lastQuestion=null;
   state.question=null;
   $('#overlay').classList.add('hidden');
   $('#countdown').classList.add('hidden');
   stopCelebrate();
+  // 清掉上一局的错题回顾
+  $('#review').classList.add('hidden');
+  $('#review-body').innerHTML='';
   // 面板切换：双人模式右侧变成玩家2 的独立答题区
   $('#qa-row').classList.toggle('duo', duo);
   $('#score-row').classList.toggle('duo', duo);
@@ -2285,7 +2409,7 @@ function setupDuo(){
   state.duoTotal=Math.min(n, state.roundQuestions.length);
   const base=Array.from({length:state.duoTotal},(_,i)=>i);
   const mk=()=>({
-    order:shuffle(base), idx:0, score:0, results:[],
+    order:shuffle(base), idx:0, score:0, results:[], review:[],
     timeLeft:CONFIG.QUIZ_TIMEOUT, timer:null, locked:false, done:false
   });
   state.duo={ p1:mk(), p2:mk() };
@@ -2425,6 +2549,16 @@ function onDuoSideAnswer(side, index){
   const correct = index!==null && index===q.answer;
   if(correct) st.score++;
   st.results[st.idx] = index===null ? null : correct;
+  // 记录该侧错题（答错或未作答），按各自题目顺序编号
+  if(!correct){
+    st.review.push({
+      no: st.idx+1,
+      prompt: q.prompt,
+      options: q.options.slice(),
+      answer: q.answer,
+      pick: index===null ? -1 : index
+    });
+  }
   // 本侧选项高亮
   const el=duoEls(side);
   Array.from(el.opts.children).forEach((btn,i)=>{
@@ -2503,14 +2637,24 @@ function settleRound(playerCorrect, timedOut, pickedIndex){
   const aiCorrect = Math.random()<state.accuracy;
   const wrongIdx = q.options.map((_,i)=>i).filter(i=>i!==q.answer);
   const aiPick = aiCorrect ? q.answer : pick(wrongIdx);
-  // 得分：玩家答对计玩家分；玩家答错或超时未答，AI 答对则计 AI 分
+  // 得分：双方各自独立计分（玩家答对计玩家分，AI 答对计 AI 分，互不抵消）
   if(playerCorrect===true) state.playerScore++;
-  if(aiCorrect && playerCorrect!==true) state.aiScore++;
+  if(aiCorrect) state.aiScore++;
   const effectivePlayerCorrect = playerCorrect===true;
   const delta=computeDelta(effectivePlayerCorrect, aiCorrect);
   state.rope=clamp(state.rope+delta, -state.target, state.target);
   // 记录本题结果（圆点显示用）：未作答记 null → 灰点
   state.results[state.round-1]={ player:playerCorrect, ai:aiCorrect, unanswered };
+  // 记录错题（答错或未作答）
+  if(playerCorrect!==true){
+    state.review.push({
+      no: state.round,
+      prompt: q.prompt,
+      options: q.options.slice(),
+      answer: q.answer,
+      pick: unanswered ? -1 : pickedIndex
+    });
+  }
   playSfx(unanswered?'wrong':playerCorrect?'correct':'wrong');
   if(delta!==0) playSfx('pull');
 
@@ -2554,6 +2698,39 @@ function finishRoundLimit(){
   const outcome=computeOutcome(state.round, state.maxRounds, state.playerScore, state.aiScore) || 'draw';
   finish(outcome);
 }
+// 结算错题回顾：人机模式单列；双人模式左右两列，各按自己的题目顺序编号
+function renderReview(){
+  const duo=state.mode==='duo';
+  const dlg=$('#result-dialog');
+  const body=$('#review-body');
+  const item=(r)=>{
+    const pick = (r.pick<0) ? '未作答' : `${'ABCD'[r.pick]}. ${r.options[r.pick]}`;
+    const ok   = `${'ABCD'[r.answer]}. ${r.options[r.answer]}`;
+    return `<div class="review-item">
+      <div class="ri-top"><span class="ri-no">${r.no}</span><span class="ri-q">${escapeHtml(r.prompt)}</span></div>
+      <div class="ri-a"><span class="ri-no-a">你选 <b class="ri-bad">${escapeHtml(pick)}</b></span>
+        <span class="ri-ok">正确 ${escapeHtml(ok)}</span></div>
+    </div>`;
+  };
+  const empty='<div class="review-empty">全部答对，没有错题 🎉</div>';
+  if(dlg) dlg.classList.toggle('wide', duo);
+  if(duo && state.duo){
+    const p1=(state.duo.p1.review||[]), p2=(state.duo.p2.review||[]);
+    const col=(name,list,cls)=>`<div class="review-col ${cls}">
+        <div class="review-col-head"><span>${name}</span><em>错 ${list.length} 题</em></div>
+        ${list.length ? list.map(item).join('') : empty}
+      </div>`;
+    body.innerHTML=`<div class="review-cols">${col('玩家1',p1,'p1')}${col('玩家2',p2,'p2')}</div>`;
+    const total=p1.length+p2.length;
+    $('#review-title').textContent = total ? `📝 错题回顾 · 共 ${total} 题` : '📝 错题回顾 · 双方全对';
+  }else{
+    const list=state.review||[];
+    body.innerHTML = list.length ? list.map(item).join('') : empty;
+    $('#review-title').textContent = list.length ? `📝 错题回顾 · 共 ${list.length} 题` : '📝 错题回顾 · 全部答对';
+  }
+  $('#review').classList.remove('hidden');
+  body.scrollTop=0;
+}
 function finish(outcome){
   if(state.finished) return;
   state.finished=true;
@@ -2583,6 +2760,8 @@ function finish(outcome){
     <div class="stat"><b>${state.aiScore}</b><span>${aName}得分</span></div>
     <div class="stat"><b>${rate}%</b><span>${duo?'玩家1正确率':'正确率'}</span></div>
     <div class="stat"><b>${state.round}</b><span>总题数</span></div>`;
+  // 错题回顾（结果出来后再渲染，确保 duo 的 review 已就绪）
+  renderReview();
   // 结算表情按最终胜负切换（答题过程中仍按实时优势）
   renderFaces(outcome);
   $('#overlay').classList.remove('hidden');
@@ -2596,6 +2775,10 @@ function bindEvents(){
   document.addEventListener('keydown', bootAudio, { once:true });
   // 声音开关
   $('#btn-mute').addEventListener('click',()=>{ setMuted(!state.muted); });
+  // 全屏
+  $('#btn-fullscreen').addEventListener('click',()=>{ unlockAudio(); playSfx('click'); toggleFullscreen(); });
+  document.addEventListener('fullscreenchange', syncFsButton);
+  document.addEventListener('webkitfullscreenchange', syncFsButton);
   // 学科选择
   $$('#subject-row .subject-btn[data-subject]').forEach(btn=>{
     btn.addEventListener('click',()=>{
@@ -2676,6 +2859,7 @@ function init(){
   buildRain();
   buildRopeMarks();
   bindEvents();
+  syncFsButton();
   renderRope();
   showScreen('menu');
 }
@@ -2687,6 +2871,7 @@ window.__BAHE_TEST__ = {
   computeDelta, computeOutcome, getQuestion,
   drawBuiltinQuestions, prepareRoundQuestions,
   startGame, onAnswer, onTimeout, settleRound, nextRound, finish, showScreen,
+  renderReview, toggleFullscreen, syncFsButton, fsElement,
   setupDuo, duoQuestion, onDuoSideAnswer, advanceDuoSide, finishDuo, syncDuoScore,
   renderDuoQuestion, startDuoTimer, stopDuoTimers,
   renderFaces, renderRope, renderDots, buildRopeMarks,
