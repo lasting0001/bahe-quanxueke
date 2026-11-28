@@ -602,13 +602,12 @@ const CONFIG = {
     { name:'终极混合战', target:5, maxRounds:10 }
   ],
   QUIZ_TIMEOUT: 20,    // 每题作答限时（秒），超时算未回答并自动进入下一题
-  MATH_RULES: [
-    { label:'10以内加减法', max:10, ops:['+','-'] },
-    { label:'20以内加减法', max:20, ops:['+','-'] },
-    { label:'100以内加减法', max:100, ops:['+','-'] },
-    { label:'9以内乘法 + 100以内加减法', max:100, ops:['+','-','×'] },
-    { label:'9以内乘除 + 100以内加减法', max:100, ops:['+','-','×','÷'] }
-  ],
+  GRADE_LABELS: ['一年级','二年级','三年级','四年级','五年级'],
+  DIFFICULTY_TIPS: {
+    math: ['10以内加减法','20以内加减法','100以内加减法','乘法与加减混合','乘除法与加减混合'],
+    pinyin: ['基础读音','同声母辨音','韵母相近辨析','平翘舌与前后鼻音','多音字辨析'],
+    english: ['基础词汇','文具与自然','职业与动作','进阶词汇','场所与时间']
+  },
   OPPONENTS: [
     { name:'新手幽灵', accuracy:0.40, icon:'🙂' },
     { name:'迟疑精灵', accuracy:0.70, icon:'👻' },
@@ -623,73 +622,504 @@ const CONFIG = {
   COLORS: { purple:'#a855f7', green:'#10b981', orange:'#f97316', gold:'#fbbf24' }
 };
 
-/* ==================== 内置题库 ==================== */
-// 拼音库：按难度分 5 级，每项 [汉字, 正确拼音, [三个干扰拼音]]
-// 难度递进：L1 声调/声母差异大 → L2 同声母不同韵母 → L3 韵母相近 → L4 平翘舌/前后鼻音 → L5 多音字与极易混淆
-const PINYIN_BANK = {
-  1: [
-    ['天','tiān',['dà','rén','shuǐ']],['大','dà',['tiān','xiǎo','huǒ']],['人','rén',['tiān','dà','mù']],
-    ['山','shān',['shuǐ','huǒ','tián']],['水','shuǐ',['shān','huǒ','mù']],['火','huǒ',['shuǐ','shān','tǔ']],
-    ['木','mù',['huǒ','tǔ','jīn']],['月','yuè',['rì','xīng','yún']],['花','huā',['cǎo','shù','niǎo']],
-    ['马','mǎ',['niú','yáng','gǒu']],['猫','māo',['gǒu','jī','yā']],['书','shū',['bǐ','zhǐ','mén']],
-    ['爸','bà',['mā','gē','jiě']],['红','hóng',['huáng','lán','bái']],['春','chūn',['xià','qiū','dōng']]
+/* ==================== 内置题库（15个CSV内嵌） ====================
+ * 来源：一年级~五年级 × 拼音/算式/英语，每科30题，共450题
+ * 按 [学科][年级索引] 组织，开局随机抽取10道不重复的题
+ */
+const BUILTIN_BANKS = {
+  pinyin: [
+    [ // 第1年级
+      {prompt:"天",options:["rén","dà","tiān","shuǐ"],answer:2},
+      {prompt:"地",options:["tiān","huǒ","dì","rén"],answer:2},
+      {prompt:"人",options:["rén","dà","mù","shān"],answer:0},
+      {prompt:"大",options:["dà","xiǎo","huǒ","tiān"],answer:0},
+      {prompt:"小",options:["rén","dà","shān","xiǎo"],answer:3},
+      {prompt:"山",options:["shān","huǒ","tián","shuǐ"],answer:0},
+      {prompt:"水",options:["shān","huǒ","mù","shuǐ"],answer:3},
+      {prompt:"火",options:["tǔ","shān","shuǐ","huǒ"],answer:3},
+      {prompt:"木",options:["jīn","tǔ","mù","huǒ"],answer:2},
+      {prompt:"金",options:["mù","tǔ","huǒ","jīn"],answer:3},
+      {prompt:"土",options:["tǔ","mù","shuǐ","jīn"],answer:0},
+      {prompt:"日",options:["yuè","xīng","yún","rì"],answer:3},
+      {prompt:"月",options:["rì","yuè","yún","xīng"],answer:1},
+      {prompt:"星",options:["rì","xīng","yuè","yún"],answer:1},
+      {prompt:"云",options:["yún","yǔ","xuě","fēng"],answer:0},
+      {prompt:"风",options:["yún","xuě","fēng","yǔ"],answer:2},
+      {prompt:"雨",options:["fēng","huā","yǔ","xuě"],answer:2},
+      {prompt:"雪",options:["fēng","xuě","yǔ","cǎo"],answer:1},
+      {prompt:"花",options:["shù","huā","cǎo","niǎo"],answer:1},
+      {prompt:"草",options:["cǎo","mù","huā","shù"],answer:0},
+      {prompt:"树",options:["cǎo","huā","shù","lín"],answer:2},
+      {prompt:"林",options:["shù","niǎo","lín","yú"],answer:2},
+      {prompt:"鸟",options:["mǎ","niǎo","yú","chóng"],answer:1},
+      {prompt:"鱼",options:["niǎo","niú","yú","chóng"],answer:2},
+      {prompt:"虫",options:["yáng","yú","chóng","niǎo"],answer:2},
+      {prompt:"马",options:["mǎ","niú","gǒu","yáng"],answer:0},
+      {prompt:"牛",options:["yáng","mǎ","niú","gǒu"],answer:2},
+      {prompt:"羊",options:["niú","mǎ","yáng","gǒu"],answer:2},
+      {prompt:"狗",options:["jī","māo","gǒu","yā"],answer:2},
+      {prompt:"猫",options:["yā","māo","gǒu","jī"],answer:1},
+    ],
+    [ // 第2年级
+      {prompt:"山",options:["shān","sān","shǎn","shāng"],answer:0},
+      {prompt:"生",options:["shēng","sēng","shěng","shēn"],answer:0},
+      {prompt:"中",options:["zhōng","zōng","zhòng","chōng"],answer:0},
+      {prompt:"天",options:["tǎn","tiān","diān","tián"],answer:1},
+      {prompt:"风",options:["fèng","hōng","fēn","fēng"],answer:3},
+      {prompt:"星",options:["jīng","xīng","xīn","xíng"],answer:1},
+      {prompt:"车",options:["chě","cē","zhē","chē"],answer:3},
+      {prompt:"尺",options:["chí","zhǐ","cǐ","chǐ"],answer:3},
+      {prompt:"草",options:["cáo","zǎo","cǎo","chǎo"],answer:2},
+      {prompt:"三",options:["zān","sān","sǎn","shān"],answer:1},
+      {prompt:"四",options:["sì","cì","shì","sǐ"],answer:0},
+      {prompt:"十",options:["shǐ","shí","sí","chí"],answer:1},
+      {prompt:"鸟",options:["liǎo","miǎo","niǎo","niáo"],answer:2},
+      {prompt:"牛",options:["liú","qiú","niú","niǔ"],answer:2},
+      {prompt:"年",options:["nián","niàn","lián","tián"],answer:0},
+      {prompt:"手",options:["zhǒu","shóu","shǒu","sǒu"],answer:2},
+      {prompt:"书",options:["shú","sū","zhū","shū"],answer:3},
+      {prompt:"花",options:["huá","kuā","huā","fā"],answer:2},
+      {prompt:"红",options:["hónga","hóng","gōng","kōng"],answer:1},
+      {prompt:"黄",options:["huáng","huánga","fáng","kuáng"],answer:0},
+      {prompt:"蓝",options:["gān","lán","lǎn","nán"],answer:1},
+      {prompt:"白",options:["bái","pái","mái","báia"],answer:0},
+      {prompt:"爸",options:["pà","bā","bà","dà"],answer:2},
+      {prompt:"妈",options:["fā","má","nā","mā"],answer:3},
+      {prompt:"哥",options:["gé","kē","hē","gē"],answer:3},
+      {prompt:"姐",options:["zǐ","jiě","jié","qiě"],answer:1},
+      {prompt:"弟",options:["nì","dì","dí","tì"],answer:1},
+      {prompt:"春",options:["zhūn","cūn","chǔn","chūn"],answer:3},
+      {prompt:"夏",options:["xià","xiá","qià","shà"],answer:0},
+      {prompt:"秋",options:["xiū","qiú","qīu","qiū"],answer:3},
+    ],
+    [ // 第3年级
+      {prompt:"青",options:["qīn","jīng","qīng","qíng"],answer:2},
+      {prompt:"清",options:["jīng","qíng","qīng","qīn"],answer:2},
+      {prompt:"晴",options:["qín","qīng","jíng","qíng"],answer:3},
+      {prompt:"苹",options:["pīng","pìng","píng","pín"],answer:2},
+      {prompt:"瓶",options:["bíng","píng","pìng","pín"],answer:1},
+      {prompt:"明",options:["míng","níng","mìng","mín"],answer:0},
+      {prompt:"星",options:["jīng","xīng","xíng","xīn"],answer:1},
+      {prompt:"心",options:["xìn","jīn","xīng","xīn"],answer:3},
+      {prompt:"林",options:["nín","lǐn","líng","lín"],answer:3},
+      {prompt:"邻",options:["líng","nín","lín","lǐn"],answer:2},
+      {prompt:"金",options:["qīn","jǐn","jīn","jīng"],answer:2},
+      {prompt:"今",options:["qīn","jīn","jǐn","jīng"],answer:1},
+      {prompt:"灯",options:["děng","dēng","dēn","tēng"],answer:1},
+      {prompt:"等",options:["dèng","dēn","děng","těng"],answer:2},
+      {prompt:"朋",options:["béng","pén","pèng","péng"],answer:3},
+      {prompt:"生",options:["shēng","sēng","shèng","shēn"],answer:0},
+      {prompt:"声",options:["shēng","sēng","shēn","shèng"],answer:0},
+      {prompt:"升",options:["shēn","shēng","shèng","sēng"],answer:1},
+      {prompt:"名",options:["mìng","mín","míng","níng"],answer:2},
+      {prompt:"命",options:["míng","mìng","mín","níng"],answer:1},
+      {prompt:"民",options:["míng","nín","mǐn","mín"],answer:3},
+      {prompt:"进",options:["jìng","jǐn","jìn","qìn"],answer:2},
+      {prompt:"近",options:["jǐn","jìn","jìng","qìn"],answer:1},
+      {prompt:"亲",options:["jīn","qīn","qín","qīng"],answer:1},
+      {prompt:"轻",options:["qíng","qīng","qīn","jīng"],answer:1},
+      {prompt:"听",options:["tīn","dīng","tíng","tīng"],answer:3},
+      {prompt:"停",options:["tíng","díng","tīn","tǐng"],answer:0},
+      {prompt:"应",options:["yìng","yīng","yíng","yīn"],answer:1},
+      {prompt:"英",options:["yìng","yíng","yīng","yīn"],answer:2},
+      {prompt:"惊",options:["jíng","qīng","jīng","jīn"],answer:2},
+    ],
+    [ // 第4年级
+      {prompt:"知",options:["zhǐ","zī","zhī","chī"],answer:2},
+      {prompt:"吃",options:["cī","zhī","chí","chī"],answer:3},
+      {prompt:"师",options:["shī","shǐ","sī","zhī"],answer:0},
+      {prompt:"四",options:["sǐ","cì","shì","sì"],answer:3},
+      {prompt:"是",options:["shǐ","sì","xì","shì"],answer:3},
+      {prompt:"字",options:["zǐ","zhì","cì","zì"],answer:3},
+      {prompt:"纸",options:["zhī","zǐ","zhǐ","chǐ"],answer:2},
+      {prompt:"迟",options:["cí","chǐ","zhí","chí"],answer:3},
+      {prompt:"山",options:["shàn","sān","shān","zhān"],answer:2},
+      {prompt:"三",options:["sǎn","sān","shān","zān"],answer:1},
+      {prompt:"春",options:["zhūn","chǔn","cūn","chūn"],answer:3},
+      {prompt:"村",options:["cǔn","chūn","zūn","cūn"],answer:3},
+      {prompt:"张",options:["zhǎng","zhāng","zāng","chāng"],answer:1},
+      {prompt:"脏",options:["zhāng","zàng","zāng","cāng"],answer:2},
+      {prompt:"冲",options:["cōng","chōng","zhōng","chòng"],answer:1},
+      {prompt:"虫",options:["cóng","chǒng","zhōng","chóng"],answer:3},
+      {prompt:"重",options:["zhǒng","zhòng","zòng","chóng"],answer:1},
+      {prompt:"忠",options:["zhōng","zhǒng","chōng","zōng"],answer:0},
+      {prompt:"中",options:["zhòng","zōng","chōng","zhōng"],answer:3},
+      {prompt:"终",options:["zhǒng","zhōng","chōng","zōng"],answer:1},
+      {prompt:"总",options:["cǒng","zhǒng","chōng","zǒng"],answer:3},
+      {prompt:"宗",options:["zǒng","chōng","zōng","zhōng"],answer:2},
+      {prompt:"葱",options:["cōng","zhōng","cóng","chōng"],answer:0},
+      {prompt:"聪",options:["cōng","chōng","cóng","zhōng"],answer:0},
+      {prompt:"创",options:["chuǎng","chuàng","zhuàng","cuàng"],answer:1},
+      {prompt:"窗",options:["cuāng","zhuāng","chuǎng","chuāng"],answer:3},
+      {prompt:"床",options:["cuáng","zhuáng","chuǎng","chuáng"],answer:3},
+      {prompt:"状",options:["zuàng","zhuàng","zhǎng","chuàng"],answer:1},
+      {prompt:"商",options:["shāng","zhāng","sāng","shǎng"],answer:0},
+      {prompt:"上",options:["zhàng","shàng","sàng","shǎng"],answer:1},
+    ],
+    [ // 第5年级
+      {prompt:"行",options:["hàng","háng","xìng","xíng"],answer:1},
+      {prompt:"长",options:["zhàng","cháng","zhǎng","chánga"],answer:1},
+      {prompt:"乐",options:["yào","lèa","yuè","lè"],answer:3},
+      {prompt:"着",options:["zhe","zhea","zhāo","zháo"],answer:0},
+      {prompt:"得",options:["de","déa","děi","dé"],answer:3},
+      {prompt:"地",options:["dì","dìa","de","dí"],answer:0},
+      {prompt:"重",options:["zhòng","chóng","zhòngo","zhònga"],answer:0},
+      {prompt:"朝",options:["cháo","cháoa","zhāo","cháoo"],answer:0},
+      {prompt:"觉",options:["juéa","jiào","juéo","jué"],answer:3},
+      {prompt:"数",options:["shǔ","shùa","shù","shùo"],answer:2},
+      {prompt:"教",options:["jiào","jiàoo","jiàoa","jiāo"],answer:0},
+      {prompt:"还",options:["háia","huán","hái","háio"],answer:2},
+      {prompt:"背",options:["bèio","bēi","bèi","bèia"],answer:2},
+      {prompt:"发",options:["fā","fāo","fà","fāa"],answer:0},
+      {prompt:"好",options:["hǎoa","hǎo","hǎoo","hào"],answer:1},
+      {prompt:"少",options:["shǎoo","shǎoa","shào","shǎo"],answer:3},
+      {prompt:"大",options:["tà","dà","dàa","dài"],answer:1},
+      {prompt:"为",options:["wéi","wéia","wéio","wèi"],answer:0},
+      {prompt:"会",options:["huì","huìa","huī","kuài"],answer:0},
+      {prompt:"给",options:["gěia","gí","jǐ","gěi"],answer:3},
+      {prompt:"露",options:["lòu","lù","lùa","lùo"],answer:1},
+      {prompt:"薄",options:["bóa","báo","bó","bò"],answer:2},
+      {prompt:"削",options:["xiāo","xuē","xuēa","xiào"],answer:1},
+      {prompt:"宿",options:["xiǔ","sùa","sù","xiù"],answer:2},
+      {prompt:"卡",options:["qiǎ","jiǎ","kǎ","kǎa"],answer:2},
+      {prompt:"占",options:["zhàn","zhàno","zhān","zhàna"],answer:0},
+      {prompt:"缝",options:["fèng","féngo","fénga","féng"],answer:3},
+      {prompt:"曲",options:["qū","qūo","qūa","qǔ"],answer:0},
+      {prompt:"盛",options:["shèng","shènga","shèngo","chéng"],answer:0},
+      {prompt:"载",options:["zài","zàio","zǎi","zàia"],answer:0},
+    ],
   ],
-  2: [
-    ['山','shān',['shāng','sān','shǎn']],['生','shēng',['shēn','sēng','shěng']],['中','zhōng',['zōng','zhòng','chōng']],
-    ['天','tiān',['tián','tǎn','diān']],['风','fēng',['fēn','fèng','hōng']],['星','xīng',['xīn','xíng','jīng']],
-    ['车','chē',['cē','chě','zhē']],['尺','chǐ',['cǐ','chí','zhǐ']],['草','cǎo',['chǎo','cáo','zǎo']],
-    ['三','sān',['shān','sǎn','zān']],['四','sì',['shì','sǐ','cì']],['十','shí',['sí','shǐ','chí']],
-    ['鸟','niǎo',['liǎo','niáo','miǎo']],['牛','niú',['liú','niǔ','qiú']],['年','nián',['lián','niàn','tián']]
+  math: [
+    [ // 第1年级
+      {prompt:"4 + 3 = ?",options:["5","10","9","7"],answer:3},
+      {prompt:"9 - 4 = ?",options:["3","7","2","5"],answer:3},
+      {prompt:"9 - 3 = ?",options:["4","6","3","5"],answer:1},
+      {prompt:"3 + 4 = ?",options:["7","6","8","10"],answer:0},
+      {prompt:"2 + 4 = ?",options:["4","3","5","6"],answer:3},
+      {prompt:"9 - 1 = ?",options:["8","10","9","6"],answer:0},
+      {prompt:"8 + 2 = ?",options:["8","11","10","7"],answer:2},
+      {prompt:"9 - 7 = ?",options:["3","1","0","2"],answer:3},
+      {prompt:"7 - 6 = ?",options:["1","3","2","4"],answer:0},
+      {prompt:"8 + 1 = ?",options:["12","10","7","9"],answer:3},
+      {prompt:"10 - 5 = ?",options:["8","5","2","3"],answer:1},
+      {prompt:"7 - 5 = ?",options:["0","2","1","4"],answer:1},
+      {prompt:"7 + 3 = ?",options:["9","12","10","8"],answer:2},
+      {prompt:"2 + 7 = ?",options:["9","11","7","6"],answer:0},
+      {prompt:"6 - 4 = ?",options:["0","5","1","2"],answer:3},
+      {prompt:"5 - 4 = ?",options:["2","0","3","1"],answer:3},
+      {prompt:"5 - 3 = ?",options:["2","0","3","1"],answer:0},
+      {prompt:"2 - 1 = ?",options:["2","4","0","1"],answer:3},
+      {prompt:"6 - 3 = ?",options:["0","4","3","1"],answer:2},
+      {prompt:"1 + 7 = ?",options:["6","11","8","7"],answer:2},
+      {prompt:"7 + 2 = ?",options:["7","8","10","9"],answer:3},
+      {prompt:"6 - 2 = ?",options:["4","2","1","6"],answer:0},
+      {prompt:"7 + 1 = ?",options:["9","10","8","11"],answer:2},
+      {prompt:"3 + 6 = ?",options:["11","7","6","9"],answer:3},
+      {prompt:"8 - 7 = ?",options:["2","0","1","3"],answer:2},
+      {prompt:"8 - 6 = ?",options:["2","5","1","3"],answer:0},
+      {prompt:"3 - 2 = ?",options:["4","2","1","0"],answer:2},
+      {prompt:"2 + 8 = ?",options:["12","10","9","8"],answer:1},
+      {prompt:"4 - 2 = ?",options:["2","4","1","3"],answer:0},
+      {prompt:"6 - 1 = ?",options:["2","5","4","3"],answer:1},
+    ],
+    [ // 第2年级
+      {prompt:"18 + 2 = ?",options:["16","20","17","18"],answer:1},
+      {prompt:"18 + 1 = ?",options:["16","17","19","20"],answer:2},
+      {prompt:"17 - 3 = ?",options:["16","14","17","11"],answer:1},
+      {prompt:"4 - 2 = ?",options:["5","2","3","6"],answer:1},
+      {prompt:"3 - 1 = ?",options:["4","5","3","2"],answer:3},
+      {prompt:"15 - 7 = ?",options:["13","8","4","6"],answer:1},
+      {prompt:"20 - 15 = ?",options:["9","2","5","1"],answer:2},
+      {prompt:"10 - 8 = ?",options:["1","2","4","7"],answer:1},
+      {prompt:"7 - 3 = ?",options:["4","5","2","0"],answer:0},
+      {prompt:"18 - 14 = ?",options:["3","9","0","4"],answer:3},
+      {prompt:"11 - 3 = ?",options:["9","3","6","8"],answer:3},
+      {prompt:"17 + 3 = ?",options:["25","16","20","19"],answer:2},
+      {prompt:"3 - 2 = ?",options:["5","1","6","4"],answer:1},
+      {prompt:"1 + 5 = ?",options:["8","6","3","5"],answer:1},
+      {prompt:"19 - 8 = ?",options:["11","15","13","16"],answer:0},
+      {prompt:"16 - 10 = ?",options:["1","6","7","4"],answer:1},
+      {prompt:"16 - 2 = ?",options:["14","11","12","18"],answer:0},
+      {prompt:"10 + 10 = ?",options:["25","23","20","21"],answer:2},
+      {prompt:"3 + 7 = ?",options:["12","13","8","10"],answer:3},
+      {prompt:"11 + 9 = ?",options:["17","25","20","24"],answer:2},
+      {prompt:"19 + 1 = ?",options:["20","15","17","25"],answer:0},
+      {prompt:"14 - 2 = ?",options:["14","12","13","8"],answer:1},
+      {prompt:"2 + 16 = ?",options:["15","20","21","18"],answer:3},
+      {prompt:"6 - 2 = ?",options:["4","5","6","2"],answer:0},
+      {prompt:"2 + 15 = ?",options:["12","17","21","19"],answer:1},
+      {prompt:"12 + 8 = ?",options:["16","20","25","18"],answer:1},
+      {prompt:"5 - 1 = ?",options:["8","7","4","1"],answer:2},
+      {prompt:"12 + 5 = ?",options:["20","18","21","17"],answer:3},
+      {prompt:"17 - 12 = ?",options:["8","5","6","10"],answer:1},
+      {prompt:"14 + 2 = ?",options:["17","12","16","14"],answer:2},
+    ],
+    [ // 第3年级
+      {prompt:"28 - 15 = ?",options:["8","12","13","10"],answer:2},
+      {prompt:"24 - 21 = ?",options:["2","15","0","3"],answer:3},
+      {prompt:"65 - 8 = ?",options:["59","50","60","57"],answer:3},
+      {prompt:"16 + 62 = ?",options:["89","76","78","71"],answer:2},
+      {prompt:"59 + 1 = ?",options:["60","71","49","63"],answer:0},
+      {prompt:"4 + 26 = ?",options:["30","40","27","34"],answer:0},
+      {prompt:"64 - 58 = ?",options:["4","15","6","5"],answer:2},
+      {prompt:"98 - 9 = ?",options:["83","94","89","82"],answer:2},
+      {prompt:"18 - 14 = ?",options:["4","2","9","12"],answer:0},
+      {prompt:"31 + 52 = ?",options:["83","90","74","75"],answer:0},
+      {prompt:"68 + 15 = ?",options:["92","88","83","82"],answer:2},
+      {prompt:"75 + 25 = ?",options:["102","108","98","100"],answer:3},
+      {prompt:"82 - 13 = ?",options:["78","75","70","69"],answer:3},
+      {prompt:"7 + 67 = ?",options:["73","74","62","64"],answer:1},
+      {prompt:"72 - 30 = ?",options:["39","31","42","32"],answer:2},
+      {prompt:"78 - 6 = ?",options:["71","60","72","83"],answer:2},
+      {prompt:"44 - 15 = ?",options:["37","27","29","36"],answer:2},
+      {prompt:"2 + 74 = ?",options:["75","78","86","76"],answer:3},
+      {prompt:"89 + 1 = ?",options:["90","102","98","85"],answer:0},
+      {prompt:"73 - 30 = ?",options:["43","54","34","37"],answer:0},
+      {prompt:"73 + 14 = ?",options:["88","98","87","90"],answer:2},
+      {prompt:"60 - 59 = ?",options:["5","0","1","4"],answer:2},
+      {prompt:"26 + 49 = ?",options:["81","75","84","87"],answer:1},
+      {prompt:"48 - 19 = ?",options:["22","29","39","18"],answer:1},
+      {prompt:"72 + 24 = ?",options:["84","103","96","87"],answer:2},
+      {prompt:"9 - 2 = ?",options:["7","13","10","8"],answer:0},
+      {prompt:"35 + 32 = ?",options:["67","73","70","59"],answer:0},
+      {prompt:"57 + 15 = ?",options:["62","63","71","72"],answer:3},
+      {prompt:"58 - 54 = ?",options:["16","5","6","4"],answer:3},
+      {prompt:"61 - 36 = ?",options:["16","24","25","31"],answer:2},
+    ],
+    [ // 第4年级
+      {prompt:"5 × 9 = ?",options:["45","48","52","51"],answer:0},
+      {prompt:"76 - 56 = ?",options:["31","20","16","24"],answer:1},
+      {prompt:"9 - 3 = ?",options:["10","8","6","1"],answer:2},
+      {prompt:"5 × 4 = ?",options:["32","20","19","26"],answer:1},
+      {prompt:"100 - 55 = ?",options:["38","45","52","49"],answer:1},
+      {prompt:"78 - 19 = ?",options:["59","52","64","57"],answer:0},
+      {prompt:"57 + 33 = ?",options:["90","96","92","94"],answer:0},
+      {prompt:"8 × 8 = ?",options:["64","63","74","55"],answer:0},
+      {prompt:"93 - 7 = ?",options:["93","86","81","82"],answer:1},
+      {prompt:"79 - 62 = ?",options:["17","22","28","13"],answer:0},
+      {prompt:"4 × 2 = ?",options:["8","2","6","4"],answer:0},
+      {prompt:"71 - 51 = ?",options:["14","30","20","10"],answer:2},
+      {prompt:"4 × 7 = ?",options:["28","19","39","40"],answer:0},
+      {prompt:"7 × 7 = ?",options:["41","60","61","49"],answer:3},
+      {prompt:"8 + 83 = ?",options:["87","91","96","98"],answer:1},
+      {prompt:"77 - 30 = ?",options:["48","54","59","47"],answer:3},
+      {prompt:"5 × 6 = ?",options:["34","39","21","30"],answer:3},
+      {prompt:"9 × 7 = ?",options:["51","60","72","63"],answer:3},
+      {prompt:"5 × 2 = ?",options:["16","2","5","10"],answer:3},
+      {prompt:"74 - 40 = ?",options:["34","30","35","38"],answer:0},
+      {prompt:"3 × 7 = ?",options:["10","21","23","17"],answer:1},
+      {prompt:"8 × 3 = ?",options:["29","18","19","24"],answer:3},
+      {prompt:"3 × 3 = ?",options:["0","9","3","16"],answer:1},
+      {prompt:"5 × 7 = ?",options:["29","26","35","38"],answer:2},
+      {prompt:"6 × 5 = ?",options:["29","30","36","22"],answer:1},
+      {prompt:"20 + 6 = ?",options:["28","35","23","26"],answer:3},
+      {prompt:"27 + 69 = ?",options:["104","95","91","96"],answer:3},
+      {prompt:"56 + 40 = ?",options:["95","96","85","88"],answer:1},
+      {prompt:"6 + 79 = ?",options:["90","85","93","74"],answer:1},
+      {prompt:"66 - 25 = ?",options:["37","40","44","41"],answer:3},
+    ],
+    [ // 第5年级
+      {prompt:"35 + 21 = ?",options:["56","48","67","44"],answer:0},
+      {prompt:"18 - 10 = ?",options:["11","20","15","8"],answer:3},
+      {prompt:"5 × 4 = ?",options:["29","27","20","14"],answer:2},
+      {prompt:"3 × 2 = ?",options:["10","11","6","13"],answer:2},
+      {prompt:"3 × 9 = ?",options:["29","37","27","32"],answer:2},
+      {prompt:"82 - 74 = ?",options:["8","20","10","9"],answer:0},
+      {prompt:"6 × 4 = ?",options:["33","24","16","13"],answer:1},
+      {prompt:"28 ÷ 4 = ?",options:["3","7","5","13"],answer:1},
+      {prompt:"7 × 6 = ?",options:["42","50","52","35"],answer:0},
+      {prompt:"10 + 42 = ?",options:["52","51","43","50"],answer:0},
+      {prompt:"2 × 8 = ?",options:["16","13","24","4"],answer:0},
+      {prompt:"5 × 5 = ?",options:["24","29","22","25"],answer:3},
+      {prompt:"6 × 6 = ?",options:["29","42","43","36"],answer:3},
+      {prompt:"16 ÷ 8 = ?",options:["2","9","11","0"],answer:0},
+      {prompt:"46 - 28 = ?",options:["11","18","24","28"],answer:1},
+      {prompt:"5 × 2 = ?",options:["15","3","5","10"],answer:3},
+      {prompt:"4 × 8 = ?",options:["34","32","23","24"],answer:1},
+      {prompt:"15 + 6 = ?",options:["20","11","17","21"],answer:3},
+      {prompt:"3 × 6 = ?",options:["25","24","18","10"],answer:2},
+      {prompt:"4 ÷ 2 = ?",options:["11","3","6","2"],answer:3},
+      {prompt:"3 × 7 = ?",options:["21","32","25","19"],answer:0},
+      {prompt:"18 ÷ 3 = ?",options:["6","3","14","15"],answer:0},
+      {prompt:"18 ÷ 9 = ?",options:["10","5","2","7"],answer:2},
+      {prompt:"6 × 5 = ?",options:["32","39","36","30"],answer:3},
+      {prompt:"5 - 3 = ?",options:["11","1","7","2"],answer:3},
+      {prompt:"35 ÷ 7 = ?",options:["6","5","1","11"],answer:1},
+      {prompt:"32 - 26 = ?",options:["4","2","6","17"],answer:2},
+      {prompt:"8 × 6 = ?",options:["50","48","56","54"],answer:1},
+      {prompt:"90 - 57 = ?",options:["41","45","33","36"],answer:2},
+      {prompt:"71 + 17 = ?",options:["93","88","86","95"],answer:1},
+    ],
   ],
-  3: [
-    ['青','qīng',['qīn','qíng','jīng']],['清','qīng',['qīn','qíng','jīng']],['晴','qíng',['qín','qīng','jíng']],
-    ['苹','píng',['pín','pìng','pīng']],['瓶','píng',['pín','pìng','bíng']],['明','míng',['mín','mìng','níng']],
-    ['星','xīng',['xīn','xíng','jīng']],['心','xīn',['xīng','xìn','jīn']],['林','lín',['líng','lǐn','nín']],
-    ['邻','lín',['líng','lǐn','nín']],['金','jīn',['jīng','jǐn','qīn']],['今','jīn',['jīng','jǐn','qīn']],
-    ['灯','dēng',['dēn','děng','tēng']],['等','děng',['dēn','dèng','těng']],['朋','péng',['pén','pèng','béng']]
+  english: [
+    [ // 第1年级
+      {prompt:"cat",options:["猫","狗","鸟","鱼"],answer:0},
+      {prompt:"dog",options:["猫","猪","狗","鸟"],answer:2},
+      {prompt:"bird",options:["鱼","鸟","狗","猫"],answer:1},
+      {prompt:"fish",options:["猫","鸟","鱼","猪"],answer:2},
+      {prompt:"pig",options:["狗","鸭","猪","猫"],answer:2},
+      {prompt:"duck",options:["鸭子","鸟","鸡","狗"],answer:0},
+      {prompt:"red",options:["蓝色","黑色","绿色","红色"],answer:3},
+      {prompt:"blue",options:["红色","白色","蓝色","黄色"],answer:2},
+      {prompt:"green",options:["红色","绿色","黑色","蓝色"],answer:1},
+      {prompt:"black",options:["白色","红色","绿色","黑色"],answer:3},
+      {prompt:"white",options:["白色","黄色","黑色","蓝色"],answer:0},
+      {prompt:"yellow",options:["红色","蓝色","绿色","黄色"],answer:3},
+      {prompt:"orange",options:["橙色","红色","绿色","黄色"],answer:0},
+      {prompt:"pink",options:["粉色","紫色","白色","红色"],answer:0},
+      {prompt:"apple",options:["苹果","梨","香蕉","蛋糕"],answer:0},
+      {prompt:"pear",options:["牛奶","苹果","葡萄","梨"],answer:3},
+      {prompt:"banana",options:["苹果","香蕉","梨","面包"],answer:1},
+      {prompt:"grape",options:["葡萄","香蕉","梨","鸡蛋"],answer:0},
+      {prompt:"cake",options:["面包","蛋糕","鸡蛋","米饭"],answer:1},
+      {prompt:"egg",options:["面包","蛋糕","鸡蛋","牛奶"],answer:2},
+      {prompt:"milk",options:["果汁","牛奶","鸡蛋","水"],answer:1},
+      {prompt:"bread",options:["米饭","面包","蛋糕","鸡蛋"],answer:1},
+      {prompt:"rice",options:["面包","米饭","蛋糕","面条"],answer:1},
+      {prompt:"sun",options:["月亮","星星","天空","太阳"],answer:3},
+      {prompt:"moon",options:["太阳","云","星星","月亮"],answer:3},
+      {prompt:"star",options:["天空","月亮","星星","太阳"],answer:2},
+      {prompt:"book",options:["尺子","书","书包","钢笔"],answer:1},
+      {prompt:"pen",options:["橡皮","钢笔","铅笔","书"],answer:1},
+      {prompt:"bag",options:["书包","钢笔","桌子","书"],answer:0},
+      {prompt:"desk",options:["书包","椅子","书","书桌"],answer:3},
+    ],
+    [ // 第2年级
+      {prompt:"pencil",options:["钢笔","橡皮","尺子","铅笔"],answer:3},
+      {prompt:"ruler",options:["书包","橡皮","尺子","铅笔"],answer:2},
+      {prompt:"eraser",options:["橡皮","钢笔","铅笔","尺子"],answer:0},
+      {prompt:"chair",options:["书","书包","椅子","桌子"],answer:2},
+      {prompt:"blackboard",options:["门","窗户","桌子","黑板"],answer:3},
+      {prompt:"window",options:["黑板","窗户","门","墙"],answer:1},
+      {prompt:"door",options:["门","黑板","地板","窗户"],answer:0},
+      {prompt:"sky",options:["云","星星","天空","太阳"],answer:2},
+      {prompt:"cloud",options:["雨","雪","云","天空"],answer:2},
+      {prompt:"rain",options:["风","云","雪","雨"],answer:3},
+      {prompt:"water",options:["茶","水","牛奶","果汁"],answer:1},
+      {prompt:"juice",options:["果汁","水","咖啡","牛奶"],answer:0},
+      {prompt:"tea",options:["咖啡","水","茶","果汁"],answer:2},
+      {prompt:"coffee",options:["茶","果汁","牛奶","咖啡"],answer:3},
+      {prompt:"beef",options:["鱼肉","鸡肉","牛肉","猪肉"],answer:2},
+      {prompt:"chicken",options:["鸡肉","牛肉","鱼肉","鸡蛋"],answer:0},
+      {prompt:"vegetable",options:["水果","面包","蔬菜","牛奶"],answer:2},
+      {prompt:"fruit",options:["蛋糕","水果","蔬菜","鸡蛋"],answer:1},
+      {prompt:"teacher",options:["司机","学生","医生","老师"],answer:3},
+      {prompt:"student",options:["护士","老师","医生","学生"],answer:3},
+      {prompt:"doctor",options:["司机","医生","护士","老师"],answer:1},
+      {prompt:"driver",options:["医生","司机","工人","老师"],answer:1},
+      {prompt:"nurse",options:["老师","护士","学生","医生"],answer:1},
+      {prompt:"farmer",options:["工人","司机","农民","医生"],answer:2},
+      {prompt:"worker",options:["工人","农民","司机","老师"],answer:0},
+      {prompt:"happy",options:["疲惫的","快乐的","悲伤的","生气的"],answer:1},
+      {prompt:"sad",options:["忙碌的","快乐的","悲伤的","生气的"],answer:2},
+      {prompt:"angry",options:["悲伤的","快乐的","疲惫的","生气的"],answer:3},
+      {prompt:"tired",options:["疲惫的","生气的","快乐的","忙碌的"],answer:0},
+      {prompt:"busy",options:["悲伤的","快乐的","疲惫的","忙碌的"],answer:3},
+    ],
+    [ // 第3年级
+      {prompt:"run",options:["唱歌","跳","跑","游泳"],answer:2},
+      {prompt:"jump",options:["游泳","跳","跳舞","跑"],answer:1},
+      {prompt:"swim",options:["游泳","跑","跳","唱歌"],answer:0},
+      {prompt:"sing",options:["跳舞","跑步","游泳","唱歌"],answer:3},
+      {prompt:"dance",options:["跳绳","跑步","跳舞","唱歌"],answer:2},
+      {prompt:"read",options:["画画","读书","玩耍","写字"],answer:1},
+      {prompt:"write",options:["读书","跑步","写字","画画"],answer:2},
+      {prompt:"draw",options:["写字","读书","画画","唱歌"],answer:2},
+      {prompt:"play",options:["玩耍","跳","跑步","游泳"],answer:0},
+      {prompt:"teacher",options:["校长","学生","医生","老师"],answer:3},
+      {prompt:"student",options:["医生","老师","护士","学生"],answer:3},
+      {prompt:"doctor",options:["医生","司机","老师","护士"],answer:0},
+      {prompt:"driver",options:["工人","医生","司机","老师"],answer:2},
+      {prompt:"nurse",options:["医生","护士","学生","老师"],answer:1},
+      {prompt:"cousin",options:["堂兄妹","爷爷","阿姨","叔叔"],answer:0},
+      {prompt:"uncle",options:["叔叔","阿姨","爷爷","堂兄妹"],answer:0},
+      {prompt:"aunt",options:["堂兄妹","奶奶","叔叔","阿姨"],answer:3},
+      {prompt:"grandpa",options:["叔叔","爷爷","阿姨","奶奶"],answer:1},
+      {prompt:"grandma",options:["爷爷","阿姨","叔叔","奶奶"],answer:3},
+      {prompt:"friend",options:["朋友","同学","家人","老师"],answer:0},
+      {prompt:"family",options:["家人","朋友","老师","同学"],answer:0},
+      {prompt:"school",options:["公园","图书馆","学校","医院"],answer:2},
+      {prompt:"park",options:["学校","医院","超市","公园"],answer:3},
+      {prompt:"hospital",options:["医院","图书馆","学校","公园"],answer:0},
+      {prompt:"library",options:["公园","图书馆","医院","学校"],answer:1},
+      {prompt:"supermarket",options:["公园","医院","超市","学校"],answer:2},
+      {prompt:"breakfast",options:["午餐","晚餐","零食","早餐"],answer:3},
+      {prompt:"lunch",options:["零食","晚餐","早餐","午餐"],answer:3},
+      {prompt:"dinner",options:["早餐","午餐","零食","晚餐"],answer:3},
+      {prompt:"vegetable",options:["蔬菜","牛奶","面包","水果"],answer:0},
+    ],
+    [ // 第4年级
+      {prompt:"notebook",options:["笔记本","铅笔","黑板","书包"],answer:0},
+      {prompt:"schoolbag",options:["铅笔","笔记本","尺子","书包"],answer:3},
+      {prompt:"blackboard",options:["窗户","课桌","门","黑板"],answer:3},
+      {prompt:"classroom",options:["教室","操场","图书馆","食堂"],answer:0},
+      {prompt:"playground",options:["图书馆","操场","教室","食堂"],answer:1},
+      {prompt:"library",options:["图书馆","操场","教室","食堂"],answer:0},
+      {prompt:"breakfast",options:["夜宵","早餐","午餐","晚餐"],answer:1},
+      {prompt:"lunch",options:["早餐","晚餐","夜宵","午餐"],answer:3},
+      {prompt:"dinner",options:["早餐","夜宵","午餐","晚餐"],answer:3},
+      {prompt:"fridge",options:["空调","洗衣机","电视","冰箱"],answer:3},
+      {prompt:"television",options:["冰箱","洗衣机","电脑","电视"],answer:3},
+      {prompt:"computer",options:["电视","手机","电脑","冰箱"],answer:2},
+      {prompt:"grandpa",options:["爷爷","叔叔","阿姨","奶奶"],answer:0},
+      {prompt:"grandma",options:["叔叔","奶奶","爷爷","阿姨"],answer:1},
+      {prompt:"cousin",options:["堂兄妹","爷爷","阿姨","叔叔"],answer:0},
+      {prompt:"uncle",options:["叔叔","阿姨","堂兄妹","爷爷"],answer:0},
+      {prompt:"aunt",options:["堂兄妹","阿姨","叔叔","奶奶"],answer:1},
+      {prompt:"homework",options:["作业","家务","工作","练习"],answer:0},
+      {prompt:"picture",options:["照片","图画","窗户","门"],answer:1},
+      {prompt:"window",options:["黑板","门","墙","窗户"],answer:3},
+      {prompt:"floor",options:["墙壁","地板","窗户","门"],answer:1},
+      {prompt:"wall",options:["窗户","地板","门","墙壁"],answer:3},
+      {prompt:"beautiful",options:["困难的","重要的","有趣的","美丽的"],answer:3},
+      {prompt:"difficult",options:["重要的","美丽的","困难的","有趣的"],answer:2},
+      {prompt:"interesting",options:["困难的","美丽的","有趣的","重要的"],answer:2},
+      {prompt:"important",options:["困难的","重要的","有趣的","美丽的"],answer:1},
+      {prompt:"delicious",options:["有趣的","美味的","困难的","美丽的"],answer:1},
+      {prompt:"different",options:["美丽的","重要的","相同的","不同的"],answer:3},
+      {prompt:"favourite",options:["美丽的","有趣的","重要的","最喜欢的"],answer:3},
+      {prompt:"weekend",options:["周末","假期","工作日","生日"],answer:0},
+    ],
+    [ // 第5年级
+      {prompt:"library",options:["医院","餐厅","图书馆","博物馆"],answer:2},
+      {prompt:"hospital",options:["餐厅","操场","医院","图书馆"],answer:2},
+      {prompt:"restaurant",options:["图书馆","医院","博物馆","餐厅"],answer:3},
+      {prompt:"playground",options:["图书馆","医院","操场","餐厅"],answer:2},
+      {prompt:"museum",options:["医院","操场","博物馆","图书馆"],answer:2},
+      {prompt:"yesterday",options:["昨天","后天","明天","今天"],answer:0},
+      {prompt:"today",options:["今天","周末","昨天","明天"],answer:0},
+      {prompt:"tomorrow",options:["昨天","今天","明天","后天"],answer:2},
+      {prompt:"weekend",options:["工作日","假期","生日","周末"],answer:3},
+      {prompt:"holiday",options:["假期","工作日","生日","周末"],answer:0},
+      {prompt:"birthday",options:["假期","生日","周末","工作日"],answer:1},
+      {prompt:"beautiful",options:["美丽的","重要的","有趣的","困难的"],answer:0},
+      {prompt:"difficult",options:["美丽的","重要的","有趣的","困难的"],answer:3},
+      {prompt:"interesting",options:["有趣的","美丽的","困难的","重要的"],answer:0},
+      {prompt:"important",options:["重要的","有趣的","美丽的","困难的"],answer:0},
+      {prompt:"favourite",options:["最喜欢的","有趣的","重要的","美丽的"],answer:0},
+      {prompt:"dangerous",options:["美丽的","有趣的","危险的","安全的"],answer:2},
+      {prompt:"safe",options:["重要的","危险的","安全的","美丽的"],answer:2},
+      {prompt:"believe",options:["希望","相信","选择","决定"],answer:1},
+      {prompt:"decide",options:["决定","选择","希望","相信"],answer:0},
+      {prompt:"choose",options:["决定","选择","希望","相信"],answer:1},
+      {prompt:"hope",options:["相信","决定","希望","选择"],answer:2},
+      {prompt:"different",options:["重要的","相同的","不同的","美丽的"],answer:2},
+      {prompt:"same",options:["有趣的","相同的","美丽的","不同的"],answer:1},
+      {prompt:"protect",options:["相信","破坏","选择","保护"],answer:3},
+      {prompt:"environment",options:["植物","天空","环境","动物"],answer:2},
+      {prompt:"pollution",options:["污染","自然","保护","环境"],answer:0},
+      {prompt:"knowledge",options:["知识","书本","学校","老师"],answer:0},
+      {prompt:"science",options:["语文","英语","数学","科学"],answer:3},
+      {prompt:"history",options:["历史","地理","科学","数学"],answer:0},
+    ],
   ],
-  4: [
-    ['知','zhī',['zī','zhǐ','chī']],['吃','chī',['cī','chí','zhī']],['师','shī',['sī','shǐ','zhī']],
-    ['四','sì',['shì','sǐ','cì']],['是','shì',['sì','shǐ','xì']],['字','zì',['zhì','zǐ','cì']],
-    ['纸','zhǐ',['zǐ','zhī','chǐ']],['迟','chí',['cí','chǐ','zhí']],['山','shān',['sān','shàn','zhān']],
-    ['三','sān',['shān','sǎn','zān']],['春','chūn',['cūn','chǔn','zhūn']],['村','cūn',['chūn','cǔn','zūn']],
-    ['张','zhāng',['zāng','zhǎng','chāng']],['脏','zāng',['zhāng','zàng','cāng']],['冲','chōng',['cōng','chòng','zhōng']]
-  ],
-  5: [
-    ['行','háng',['xíng','hàng','xíng']],['长','cháng',['zhǎng','cháng','zhǎng']],['乐','lè',['yuè','lè','yuè']],
-    ['着','zhe',['zháo','zhāo','zhe']],['得','dé',['de','děi','dé']],['地','dì',['de','dì','de']],
-    ['重','zhòng',['chóng','zhòng','chóng']],['朝','cháo',['zhāo','cháo','zhāo']],['觉','jué',['jiào','jué','jiào']],
-    ['数','shù',['shǔ','shù','shǔ']],['教','jiào',['jiāo','jiào','jiāo']],['还','hái',['huán','hái','huán']],
-    ['背','bèi',['bēi','bèi','bēi']],['发','fā',['fà','fā','fà']],['好','hǎo',['hào','hǎo','hào']]
-  ]
 };
-// 英语库：按难度分 5 级，每项 [单词, 中文, 类别]（干扰项优先同类，增强迷惑性）
-const ENGLISH_BANK = {
-  1: [
-    ['cat','猫','动物'],['dog','狗','动物'],['bird','鸟','动物'],['fish','鱼','动物'],['pig','猪','动物'],
-    ['red','红色','颜色'],['blue','蓝色','颜色'],['green','绿色','颜色'],['black','黑色','颜色'],['white','白色','颜色'],
-    ['apple','苹果','水果'],['pear','梨','水果'],['cake','蛋糕','食物'],['egg','鸡蛋','食物'],['milk','牛奶','食物']
-  ],
-  2: [
-    ['book','书','文具'],['pen','钢笔','文具'],['bag','书包','文具'],['ruler','尺子','文具'],['eraser','橡皮','文具'],
-    ['sun','太阳','自然'],['moon','月亮','自然'],['star','星星','自然'],['sky','天空','自然'],['cloud','云','自然'],
-    ['water','水','食物'],['bread','面包','食物'],['rice','米饭','食物'],['banana','香蕉','水果'],['orange','橙子','水果']
-  ],
-  3: [
-    ['teacher','老师','职业'],['student','学生','职业'],['doctor','医生','职业'],['driver','司机','职业'],['nurse','护士','职业'],
-    ['happy','快乐的','情绪'],['sad','悲伤的','情绪'],['angry','生气的','情绪'],['tired','疲倦的','情绪'],['busy','忙碌的','情绪'],
-    ['run','跑','动作'],['jump','跳','动作'],['swim','游泳','动作'],['sing','唱歌','动作'],['dance','跳舞','动作']
-  ],
-  4: [
-    ['pencil','铅笔','文具'],['notebook','笔记本','文具'],['schoolbag','书包','文具'],['blackboard','黑板','文具'],['classroom','教室','场所'],
-    ['breakfast','早餐','食物'],['lunch','午餐','食物'],['dinner','晚餐','食物'],['vegetable','蔬菜','食物'],['fridge','冰箱','家电'],
-    ['grandpa','爷爷','家人'],['grandma','奶奶','家人'],['cousin','堂兄妹','家人'],['uncle','叔叔','家人'],['aunt','阿姨','家人']
-  ],
-  5: [
-    ['library','图书馆','场所'],['hospital','医院','场所'],['restaurant','餐厅','场所'],['playground','操场','场所'],['museum','博物馆','场所'],
-    ['yesterday','昨天','时间'],['tomorrow','明天','时间'],['weekend','周末','时间'],['holiday','假日','时间'],['birthday','生日','时间'],
-    ['beautiful','美丽的','形容'],['difficult','困难的','形容'],['interesting','有趣的','形容'],['important','重要的','形容'],['favourite','最喜欢的','形容']
-  ]
+
+// 学科对应的难度提示（题面下方显示）
+const SUBJECT_TIPS = {
+  pinyin: '选出正确的读音',
+  math: '算出正确答案',
+  english: '选出正确的中文意思'
 };
 
 /* ==================== 全局状态 ==================== */
@@ -718,6 +1148,7 @@ const state = {
   duoP1Answer:null,     // 双人模式：本题玩家1的作答索引（null=未作答）
   handoffOpen:false,    // 交接遮罩是否打开
   banks:{ pinyin:[], math:[], english:[], custom:[] },
+  roundQuestions:[],   // 本局抽取的10道不重复题目
   timers:[]
 };
 
@@ -734,12 +1165,6 @@ function shuffle(arr){
   const a = arr.slice();
   for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
   return a;
-}
-function sampleDistinct(pool, count, exclude){
-  const candidates = shuffle(pool.filter(x => x !== exclude));
-  const out = [];
-  for(const c of candidates){ if(!out.includes(c)) out.push(c); if(out.length>=count) break; }
-  return out;
 }
 function later(fn, ms){
   const t = setTimeout(fn, ms);
@@ -791,128 +1216,51 @@ function playSfx(kind){
 }
 
 /* ==================== 题库生成 ==================== */
-// 生成 4 个互不相同的数字选项（含正确答案），干扰项限制在合理范围
-function makeNumberOptions(ans, spread){
-  const set = new Set([ans]);
-  let guard=0;
-  while(set.size<4 && guard++<200){
-    const d = ans + randInt(-spread, spread);
-    if(d>=0 && d!==ans) set.add(d);
-  }
-  while(set.size<4) set.add(ans + set.size + 1);
-  return shuffle(Array.from(set)).map(String);
+/* ==================== 抽题逻辑 ==================== */
+// 从内嵌题库抽取本局题目：从对应学科+年级题库中随机抽取 count 道不重复的题
+function drawBuiltinQuestions(subject, levelIndex, count){
+  const gradeBank = BUILTIN_BANKS[subject] && BUILTIN_BANKS[subject][levelIndex];
+  if(!gradeBank || !gradeBank.length) return [];
+  const pool = shuffle(gradeBank);
+  const picked = pool.slice(0, Math.min(count, pool.length));
+  return picked.map(q => ({
+    subject,
+    prompt: q.prompt,
+    options: q.options.slice(),
+    answer: q.answer,
+    tip: (CONFIG.GRADE_LABELS[levelIndex]||'') + ' · ' + ((CONFIG.DIFFICULTY_TIPS[subject]||[])[levelIndex] || SUBJECT_TIPS[subject] || '选出正确答案'),
+    builtin: true,
+    level: levelIndex
+  }));
 }
-// 算式题：按难度分级严格控制数值范围与运算类型
-function makeMathQuestion(levelIndex){
-  const lv = clamp(levelIndex, 0, CONFIG.MATH_RULES.length-1);
-  const rule = CONFIG.MATH_RULES[lv];
-  const max = rule.max;
-  const ops = rule.ops;
-  let expr, ans;
-
-  // 按难度决定运算组合
-  let type;
-  if(lv===0 || lv===1){
-    // L1/L2：纯加减法，保证结果与运算数都不超过 max
-    type = pick(ops); // '+' 或 '-'
-    if(type==='+'){
-      const a=randInt(1,max-1), b=randInt(1,max-a);
-      ans=a+b; expr=`${a} + ${b} = ?`;
-    }else{
-      const a=randInt(2,max), b=randInt(1,a-1);
-      ans=a-b; expr=`${a} - ${b} = ?`;
-    }
-  }else if(lv===2){
-    // L3：100 以内加减法（两数或三数混合）
-    if(Math.random()<0.5){
-      const a=randInt(10,max), b=randInt(1,max-a);
-      ans=a+b; expr=`${a} + ${b} = ?`;
-    }else{
-      const a=randInt(10,max), b=randInt(1,a);
-      ans=a-b; expr=`${a} - ${b} = ?`;
-    }
-  }else{
-    // L4/L5：混合运算，乘法/除法因数 ≤9，其余为 100 以内加减
-    const useAdvanced = lv===3 ? Math.random()<0.5 : Math.random()<0.6;
-    if(!useAdvanced){
-      if(Math.random()<0.5){
-        const a=randInt(10,max-1), b=randInt(1,max-a);
-        ans=a+b; expr=`${a} + ${b} = ?`;
-      }else{
-        const a=randInt(10,max), b=randInt(1,a-1);
-        ans=a-b; expr=`${a} - ${b} = ?`;
-      }
-    }else if(lv===3){
-      // 9 以内乘法
-      const a=randInt(2,9), b=randInt(2,9);
-      ans=a*b; expr=`${a} × ${b} = ?`;
-    }else{
-      // 9 以内乘除法混合
-      if(Math.random()<0.5){
-        const a=randInt(2,9), b=randInt(2,9);
-        ans=a*b; expr=`${a} × ${b} = ?`;
-      }else{
-        const b=randInt(2,9), q=randInt(1,9), a=b*q;
-        ans=q; expr=`${a} ÷ ${b} = ?`;
-      }
-    }
-  }
-  const options = makeNumberOptions(ans, lv<=1 ? Math.max(4,Math.floor(max/3)) : 12);
-  return { subject:'math', prompt:expr, options, answer:options.indexOf(String(ans)), tip:rule.label, builtin:true, level:lv };
-}
-// 拼音题：按难度分级，干扰项使用各字专属的音近拼音
-function makePinyinQuestion(levelIndex){
-  const lv = clamp(levelIndex, 0, 4);
-  const pool = PINYIN_BANK[lv+1] || PINYIN_BANK[1];
-  const item = pick(pool);
-  const correct = item[1];
-  // 干扰项来自本题专属池；去重并排除正确项
-  const distractors = shuffle(item[2].filter(x => x!==correct));
-  const unique = [];
-  for(const d of distractors){ if(!unique.includes(d)) unique.push(d); }
-  // 若专属池不足 3 个，从同级其他字补足
-  if(unique.length<3){
-    for(const other of pool){
-      if(other===item) continue;
-      for(const d of other[2]){
-        if(d!==correct && !unique.includes(d)) unique.push(d);
-        if(unique.length>=3) break;
-      }
-      if(unique.length>=3) break;
-    }
-  }
-  const options = shuffle([correct, ...unique.slice(0,3)]);
-  return { subject:'pinyin', prompt:item[0], options, answer:options.indexOf(correct), tip:'选出正确的读音', builtin:true, level:lv };
-}
-// 英语题：按难度分级，干扰项优先同类词义
-function makeEnglishQuestion(levelIndex){
-  const lv = clamp(levelIndex, 0, 4);
-  const pool = ENGLISH_BANK[lv+1] || ENGLISH_BANK[1];
-  const item = pick(pool);
-  const correct = item[1];
-  // 优先同类干扰，不足则同级补足
-  let distractors = pool.filter(x => x[1]!==correct && x[2]===item[2]).map(x=>x[1]);
-  if(distractors.length<3) distractors = pool.filter(x => x[1]!==correct).map(x=>x[1]);
-  const options = shuffle([correct, ...sampleDistinct(distractors,3,correct)]);
-  return { subject:'english', prompt:item[0], options, answer:options.indexOf(correct), tip:'选出正确的中文意思', builtin:true, level:lv };
-}
-function getQuestion(subject){
-  const bank = state.banks[subject];
-  if(bank && bank.length){
-    let q, guard=0;
-    do{ q = pick(bank); guard++; }
-    while(bank.length>1 && q===state.lastQuestion && guard<30);
-    state.lastQuestion = q;
-    return q;
-  }
+// 本局题目队列（开局抽取，10题不重复）
+function prepareRoundQuestions(){
   const lv = state.levelIndex;
-  if(subject==='pinyin') return makePinyinQuestion(lv);
-  if(subject==='english') return makeEnglishQuestion(lv);
-  if(subject==='custom'){
-    const fallback = shuffle([makeMathQuestion(lv), makePinyinQuestion(lv), makeEnglishQuestion(lv)]);
-    return fallback[0];
+  if(state.subject==='custom' && state.banks.custom && state.banks.custom.length){
+    // 自定义题库：随机抽取不重复
+    const pool = shuffle(state.banks.custom);
+    state.roundQuestions = pool.slice(0, Math.min(state.maxRounds, pool.length));
+  }else{
+    state.roundQuestions = drawBuiltinQuestions(state.subject, lv, state.maxRounds);
   }
-  return makeMathQuestion(lv);
+  // 不足题量时用其他学科补足（兜底）
+  if(state.roundQuestions.length < state.maxRounds){
+    const others = ['math','pinyin','english'].filter(s => s!==state.subject);
+    for(const s of others){
+      const more = drawBuiltinQuestions(s, lv, state.maxRounds - state.roundQuestions.length);
+      state.roundQuestions.push(...more);
+      if(state.roundQuestions.length >= state.maxRounds) break;
+    }
+  }
+}
+function getQuestion(){
+  const q = state.roundQuestions[state.round-1];
+  if(q) return q;
+  // 兜底：随机取一题
+  const all = BUILTIN_BANKS[state.subject] && BUILTIN_BANKS[state.subject][state.levelIndex];
+  const fallback = (all && all.length) ? all[Math.floor(Math.random()*all.length)] : BUILTIN_BANKS.math[0][0];
+  return { subject:state.subject, prompt:fallback.prompt, options:fallback.options.slice(),
+    answer:fallback.answer, tip:SUBJECT_TIPS[state.subject]||'选出正确答案', builtin:true, level:state.levelIndex };
 }
 
 /* ==================== CSV：解析 / 生成 ==================== */
@@ -1218,6 +1566,7 @@ function startGame(opts){
   $('#cheer').textContent=duo ? '玩家1 先来，答对就把旗子拉过来！' : '快把绳子拉回来！';
   showScreen('game');
   renderRope();
+  prepareRoundQuestions();
   nextRound();
 }
 function nextRound(){
@@ -1227,7 +1576,7 @@ function nextRound(){
     return;
   }
   state.round++;
-  state.question=getQuestion(state.subject);
+  state.question=getQuestion();
   state.locked=false;
   if(state.mode==='duo'){ state.turn='p1'; state.duoP1Answer=null; }
   renderQuestion();
@@ -1515,10 +1864,10 @@ function init(){
 
 /* ==================== 测试钩子（白盒测试用，不影响正常玩法） ==================== */
 window.__BAHE_TEST__ = {
-  CONFIG, state, PINYIN_BANK, ENGLISH_BANK,
+  CONFIG, state, BUILTIN_BANKS,
   parseCSVLine, parseQuestionCSV, buildTemplateCSV,
   computeDelta, computeOutcome, getQuestion,
-  makeMathQuestion, makePinyinQuestion, makeEnglishQuestion,
+  drawBuiltinQuestions, prepareRoundQuestions,
   startGame, onAnswer, onTimeout, settleRound, nextRound, finish, showScreen,
   onDuoAnswer, openHandoff, startP2Turn, settleDuoRound,
   renderFaces, renderRope, renderDots, buildRopeMarks,
