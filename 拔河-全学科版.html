@@ -18,6 +18,7 @@
   --glow-purple:0 0 18px rgba(168,85,247,.55);
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+.hidden{display:none!important}
 html,body{min-height:100%;width:100%}
 body{
   font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,sans-serif;
@@ -80,8 +81,8 @@ body{
 .subject-btn.tool.upload:hover{box-shadow:0 0 16px rgba(249,115,22,.4)}
 .subject-btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
 
-/* AI 对手卡片 */
-.opp-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+/* AI 对手卡片（含双人对战入口） */
+.opp-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .opp-card{
   position:relative;padding:16px 8px 14px;border-radius:16px;cursor:pointer;
   border:1.5px solid var(--line-soft);background:var(--card);
@@ -95,6 +96,36 @@ body{
 .opp-card.active .opp-rate{color:var(--purple-soft)}
 .opp-badge{position:absolute;top:-8px;right:-6px;font-size:18px;opacity:0;transition:.2s}
 .opp-card.active .opp-badge{opacity:1}
+/* 双人对战卡片 */
+.opp-card.duo{border-color:rgba(251,191,36,.6);background:linear-gradient(160deg,rgba(120,80,20,.35),rgba(40,28,70,.85))}
+.opp-card.duo:hover{border-color:var(--gold)}
+.opp-card.duo.active{border-color:var(--gold);background:linear-gradient(160deg,rgba(180,130,30,.55),rgba(60,40,70,.9));box-shadow:0 0 20px rgba(251,191,36,.45)}
+.opp-card.duo .opp-icon{filter:drop-shadow(0 0 10px rgba(251,191,36,.8))}
+.opp-card.duo .opp-rate{color:#fcd34d}
+/* 交接遮罩 */
+.handoff{
+  position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;text-align:center;
+  background:rgba(10,7,24,.93);backdrop-filter:blur(6px);border-radius:18px;padding:24px;
+}
+.handoff.hidden{display:none}
+.handoff-icon{font-size:60px;filter:drop-shadow(0 0 18px rgba(251,191,36,.8));animation:handoff-bounce 1s ease-in-out infinite alternate}
+@keyframes handoff-bounce{to{transform:scale(1.12) translateY(-6px)}}
+.handoff h3{font-size:24px;color:var(--gold);text-shadow:0 0 16px rgba(251,191,36,.6)}
+.handoff p{font-size:14px;color:var(--muted);max-width:420px;line-height:1.7}
+.handoff-btn{
+  margin-top:6px;padding:12px 30px;border:none;border-radius:12px;cursor:pointer;
+  color:#2b1d05;font-size:16px;font-weight:900;letter-spacing:1px;
+  background:linear-gradient(135deg,#fde68a,var(--gold));
+  box-shadow:0 0 22px rgba(251,191,36,.5);transition:.16s;
+}
+.handoff-btn:hover{filter:brightness(1.1);transform:translateY(-2px)}
+/* 答题阶段指示 */
+.turn-badge{
+  display:inline-block;padding:4px 12px;border-radius:14px;font-size:12px;font-weight:800;
+  letter-spacing:1px;background:rgba(251,191,36,.18);border:1px solid var(--gold);color:var(--gold);
+}
+.turn-badge.p2{background:rgba(34,211,238,.15);border-color:#22d3ee;color:#67e8f9}
 
 /* 关卡按钮 */
 .level-row{display:flex;flex-direction:column;gap:8px;max-width:440px;margin:0 auto}
@@ -164,6 +195,7 @@ body{
 /* 题目区 */
 .qa-row{display:grid;grid-template-columns:1.15fr 1fr;gap:16px}
 .qa-card{
+  position:relative;
   border:1.5px solid var(--line);border-radius:18px;background:var(--card);
   box-shadow:var(--shadow);padding:14px;display:flex;flex-direction:column;gap:10px;
 }
@@ -418,7 +450,7 @@ body{
 
       <!-- AI 正确率 -->
       <div class="group">
-        <div class="group-title">👾 选择你的 AI 对手 <span class="tiny">（正确率越高，越难赢）</span></div>
+        <div class="group-title" id="opp-title">👾 选择你的 AI 对手 <span class="tiny">（正确率越高，越难赢）</span></div>
         <div class="opp-row" id="opp-row">
           <button class="opp-card" data-acc="0.4">
             <span class="opp-badge">✅</span><span class="opp-icon">🙂</span>
@@ -431,6 +463,10 @@ body{
           <button class="opp-card" data-acc="0.95">
             <span class="opp-badge">✅</span><span class="opp-icon">😈</span>
             <span class="opp-name">学霸恶魔</span><span class="opp-rate">正确率 95%</span>
+          </button>
+          <button class="opp-card duo" id="btn-duo" data-mode="duo">
+            <span class="opp-badge">✅</span><span class="opp-icon">👥</span>
+            <span class="opp-name">双人对战</span><span class="opp-rate">轮流答题</span>
           </button>
         </div>
       </div>
@@ -484,13 +520,13 @@ body{
 
       <div class="score-row">
         <div class="score-side">
-          <span class="score-label">你</span>
+          <span class="score-label" id="label-left">你</span>
           <div class="dots" id="dots-player"></div>
         </div>
         <div class="round-badge">第 <span id="round-now">1</span> / <span id="round-max">10</span> 题</div>
         <div class="score-side">
           <div class="dots" id="dots-ai"></div>
-          <span class="score-label">AI</span>
+          <span class="score-label" id="label-right">AI</span>
         </div>
       </div>
 
@@ -498,6 +534,7 @@ body{
         <div class="qa-card">
           <div class="qa-head">
             <span class="pill" id="p-subject">算式</span>
+            <span id="turn-badge" class="turn-badge hidden">玩家1 作答</span>
             <span id="p-stat">答对 0 题</span>
           </div>
           <div class="timer-bar" id="timer-bar">
@@ -508,6 +545,13 @@ body{
           <div class="question" id="question">10 ÷ 2 - 3 = ?</div>
           <div class="options" id="options"></div>
           <div class="feedback" id="feedback">选择一个正确答案</div>
+          <!-- 双人交接遮罩 -->
+          <div class="handoff hidden" id="handoff">
+            <div class="handoff-icon">🔄</div>
+            <h3 id="handoff-title">请交给玩家2</h3>
+            <p id="handoff-desc">玩家1 已作答完毕。请把设备交给玩家2，注意不要让对方看到刚才的答案哦！</p>
+            <button class="handoff-btn" id="btn-handoff">玩家2 准备好了，开始作答 →</button>
+          </div>
         </div>
         <div class="qa-card ai-card">
           <div class="qa-head">
@@ -652,6 +696,8 @@ const ENGLISH_BANK = {
 const state = {
   screen:'menu',
   subject:'math',       // 当前学科：pinyin / math / english / custom
+  mode:'ai',            // 对战模式：ai=人机对战 / duo=双人对战
+  turn:'p1',            // 双人模式当前作答方：p1 / p2
   accuracy:0.7,         // AI 正确率
   opponentIndex:1,
   levelIndex:0,
@@ -669,6 +715,8 @@ const state = {
   timeLeft:20,          // 当前题剩余秒数
   countdownTimer:null,  // 倒计时 interval 句柄
   finalOutcome:null,    // 结算结果：win/lose/draw，用于结算后表情
+  duoP1Answer:null,     // 双人模式：本题玩家1的作答索引（null=未作答）
+  handoffOpen:false,    // 交接遮罩是否打开
   banks:{ pinyin:[], math:[], english:[], custom:[] },
   timers:[]
 };
@@ -969,7 +1017,12 @@ function showScreen(name){
   $('#screen-menu').classList.toggle('active', name==='menu');
   $('#screen-game').classList.toggle('active', name==='game');
   // 返回首页时必须关闭结算弹层并停止倒计时，否则弹层/计时器会残留
-  if(name==='menu'){ $('#overlay').classList.add('hidden'); stopCountdown(); }
+  if(name==='menu'){
+    $('#overlay').classList.add('hidden');
+    $('#handoff').classList.add('hidden');
+    state.handoffOpen=false;
+    stopCountdown();
+  }
 }
 function showToast(msg, isError=false){
   const el=$('#toast');
@@ -1070,8 +1123,9 @@ function renderDots(){
   $('#dots-ai').innerHTML=make(false);
   $('#round-now').textContent=Math.min(state.round, state.maxRounds);
   $('#round-max').textContent=state.maxRounds;
-  $('#p-stat').textContent=`答对 ${state.playerScore} 题`;
-  $('#ai-stat').textContent=`答对 ${state.aiScore} 题`;
+  const duo=state.mode==='duo';
+  $('#p-stat').textContent=duo ? `玩家1：${state.playerScore} 分` : `答对 ${state.playerScore} 题`;
+  $('#ai-stat').textContent=duo ? `玩家2：${state.aiScore} 分` : `答对 ${state.aiScore} 题`;
 }
 /* ==================== 答题倒计时 ==================== */
 function stopCountdown(){
@@ -1105,6 +1159,7 @@ function startCountdown(){
 }
 function renderQuestion(){
   const q=state.question;
+  const duo = state.mode==='duo';
   $('#p-subject').textContent=CONFIG.SUBJECT_NAMES[q.subject] || '题目';
   const safePrompt=escapeHtml(q.prompt);
   const safeTip=q.tip?`<span class="q-hint">${escapeHtml(q.tip)}</span>`:'';
@@ -1117,12 +1172,19 @@ function renderQuestion(){
     b.className='opt';
     b.dataset.index=String(i);
     b.textContent=`${'ABCD'[i]}. ${opt}`;
-    b.addEventListener('click', ()=>onAnswer(i));
+    b.addEventListener('click', ()=>duo ? onDuoAnswer(i) : onAnswer(i));
     box.appendChild(b);
   });
-  $('#feedback').textContent='选择一个正确答案';
+  $('#feedback').textContent=duo ? `玩家${state.turn==='p1'?'1':'2'}，请选择一个答案` : '选择一个正确答案';
   $('#feedback').style.color='var(--gold)';
-  $('#ai-answer').textContent='AI 正在思考…';
+  $('#ai-answer').textContent=duo ? (state.turn==='p1'?'等待玩家2作答…':'玩家2 作答中…') : 'AI 正在思考…';
+  // 阶段徽章
+  const badge=$('#turn-badge');
+  if(duo){
+    badge.classList.remove('hidden');
+    badge.textContent=`玩家${state.turn==='p1'?'1':'2'} 作答`;
+    badge.classList.toggle('p2', state.turn==='p2');
+  }else badge.classList.add('hidden');
   renderDots();
   renderRope();
   startCountdown();
@@ -1134,20 +1196,26 @@ function startGame(opts){
   clearTimers();
   stopCountdown();
   if(typeof opts.subject==='string') state.subject=opts.subject;
+  if(typeof opts.mode==='string') state.mode = opts.mode==='duo' ? 'duo' : 'ai';
   if(typeof opts.accuracy==='number') state.accuracy=clamp(opts.accuracy,0,1);
   if(typeof opts.level==='number') state.levelIndex=clamp(opts.level,0,CONFIG.LEVELS.length-1);
   const lv=CONFIG.LEVELS[state.levelIndex];
   const opp=CONFIG.OPPONENTS.find(o=>Math.abs(o.accuracy-state.accuracy)<0.001) || {name:'AI 对手'};
+  const duo = state.mode==='duo';
   state.target=lv.target;
   state.maxRounds=lv.maxRounds;
   state.rope=0; state.round=0; state.playerScore=0; state.aiScore=0;
   state.results=[];
+  state.turn='p1'; state.duoP1Answer=null; state.handoffOpen=false;
   state.finished=false; state.finalOutcome=null; state.locked=false; state.lastQuestion=null;
   state.question=null;
   $('#overlay').classList.add('hidden');
-  $('#game-title').textContent=`${lv.name} · 你 VS ${opp.name}`;
-  $('#ai-name').textContent=opp.name;
-  $('#cheer').textContent='快把绳子拉回来！';
+  $('#handoff').classList.add('hidden');
+  $('#game-title').textContent=duo ? `${lv.name} · 玩家1 VS 玩家2` : `${lv.name} · 你 VS ${opp.name}`;
+  $('#ai-name').textContent=duo ? '玩家2' : opp.name;
+  $('#label-left').textContent=duo ? '玩家1' : '你';
+  $('#label-right').textContent=duo ? '玩家2' : 'AI';
+  $('#cheer').textContent=duo ? '玩家1 先来，答对就把旗子拉过来！' : '快把绳子拉回来！';
   showScreen('game');
   renderRope();
   nextRound();
@@ -1161,22 +1229,112 @@ function nextRound(){
   state.round++;
   state.question=getQuestion(state.subject);
   state.locked=false;
+  if(state.mode==='duo'){ state.turn='p1'; state.duoP1Answer=null; }
   renderQuestion();
 }
 function onAnswer(index){
-  if(state.locked || state.finished) return;
+  if(state.locked || state.finished || state.handoffOpen) return;
+  if(state.mode==='duo'){ onDuoAnswer(index); return; }
   state.locked=true;
   stopCountdown();
   settleRound(index===state.question.answer, false, index);
 }
-// 超时：玩家未作答（player=null），AI 照常作答，判定时视为玩家未得分
+// 超时：根据模式分派
 function onTimeout(){
-  if(state.locked || state.finished) return;
-  state.locked=true;
+  if(state.locked || state.finished || state.handoffOpen) return;
   stopCountdown();
   state.timeLeft=0;
   renderTimer();
+  if(state.mode==='duo'){ onDuoAnswer(null); return; }
+  state.locked=true;
   settleRound(null, true, -1);
+}
+
+/* ==================== 双人对战流程 ==================== */
+// 单人作答（P1 或 P2）提交答案，索引 null 表示超时未答
+function onDuoAnswer(index){
+  if(state.locked || state.finished || state.handoffOpen) return;
+  state.locked=true;
+  stopCountdown();
+  const correct = index!==null && index===state.question.answer;
+  if(state.turn==='p1'){
+    // 玩家1 作答完毕：暂存，禁用选项，打开交接遮罩（隐藏题目和答案）
+    state.duoP1Answer={ index:index===null?null:index, correct };
+    $$('#options .opt').forEach(btn=>{ btn.disabled=true; });
+    openHandoff();
+  }else{
+    // 玩家2 作答完毕：立即结算本题
+    settleDuoRound(index===null?null:index, correct);
+  }
+}
+function openHandoff(){
+  state.handoffOpen=true;
+  $('#handoff-title').textContent='请交给玩家2';
+  $('#handoff-desc').textContent='玩家1 已作答完毕。请把设备交给玩家2，注意不要让对方看到刚才的答案哦！';
+  $('#btn-handoff').textContent='玩家2 准备好了，开始作答 →';
+  $('#handoff').classList.remove('hidden');
+  $('#feedback').textContent='⏳ 等待交接…';
+}
+function startP2Turn(){
+  if(!state.handoffOpen) return;
+  state.handoffOpen=false;
+  $('#handoff').classList.add('hidden');
+  state.turn='p2';
+  state.locked=false;
+  // 清空 P1 的作答痕迹，重新渲染同一道题给 P2
+  renderQuestion();
+}
+// 双人本题结算：双方答案都到齐后计算
+function settleDuoRound(p2Index, p2Correct){
+  const q=state.question;
+  const p1=state.duoP1Answer;
+  const p1Correct = p1 ? p1.correct : false;
+  const p2c = p2Correct===null ? false : p2Correct;
+  const p1Unanswered = !p1 || p1.index===null;
+  const p2Unanswered = p2Index===null;
+  // 各自得分
+  if(p1Correct) state.playerScore++;
+  if(p2c) state.aiScore++;
+  // 绳子：玩家1净胜向左，玩家2净胜向右，相同结果不动
+  const delta = computeDelta(p1Correct, p2c);
+  state.rope=clamp(state.rope+delta, -state.target, state.target);
+  // 记录每题双方结果
+  state.results[state.round-1]={
+    player: p1Unanswered ? null : p1Correct,
+    ai: p2Unanswered ? null : p2c,
+    unanswered: p1Unanswered && p2Unanswered
+  };
+  // 揭晓双方答案
+  const fmt=(idx,who,correct,unans)=>{
+    if(unans) return `玩家${who} 未作答`;
+    return `玩家${who} 选 ${'ABCD'[idx]}：<span class="${correct?'result-ok':'result-no'}">${correct?'答对':'答错'}</span>`;
+  };
+  $('#ai-answer').innerHTML = fmt(p1?p1.index:null,1,p1Correct,p1Unanswered) + '<br>' + fmt(p2Index,2,p2c,p2Unanswered);
+  // 选项高亮：正确项绿色，两位玩家的错选分别标注
+  $$('#options .opt').forEach((btn,i)=>{
+    btn.disabled=true;
+    if(i===q.answer) btn.classList.add('correct');
+    else if(p1 && p1.index===i && !p1Correct) btn.classList.add('wrong');
+    else if(p2Index===i && !p2c) btn.classList.add('wrong');
+    else btn.classList.add('dim');
+  });
+  // 反馈
+  let msg;
+  if(p1Correct && p2c) msg='🤝 两位都答对了，势均力敌！';
+  else if(p1Correct && !p2c) msg=`✅ 玩家1 答对，旗子向左移动 ${Math.abs(delta)} 格`;
+  else if(!p1Correct && p2c) msg=`✅ 玩家2 答对，旗子向右移动 ${Math.abs(delta)} 格`;
+  else msg='➖ 两位都没答对，旗子不动';
+  $('#feedback').textContent=msg;
+  $('#feedback').style.color = (p1Correct||p2c) ? 'var(--green-soft)' : 'var(--gold)';
+  $('#cheer').textContent = '本题揭晓，准备下一题！';
+  $('#turn-badge').classList.add('hidden');
+  renderDots();
+  renderRope();
+  playSfx(p1Correct||p2c ? 'correct' : 'wrong');
+  if(delta!==0) playSfx('pull');
+  const outcome=computeOutcome(state.round, state.maxRounds, state.playerScore, state.aiScore);
+  if(outcome) later(()=>finish(outcome), CONFIG.ROUND_DELAY);
+  else later(nextRound, CONFIG.ROUND_DELAY);
 }
 // 统一回合结算：playerCorrect 为 null 表示未作答，pickedIndex 为玩家所选序号(-1 表示未选)
 function settleRound(playerCorrect, timedOut, pickedIndex){
@@ -1244,19 +1402,23 @@ function finish(outcome){
   stopCountdown();
   renderRope();
   playSfx(outcome==='win'?'win':outcome==='lose'?'lose':'click');
-  const emoji = outcome==='win'?'🏆':outcome==='lose'?'👻':'🤝';
-  const title = outcome==='win'?'你赢了！':outcome==='lose'?'AI 赢了…':'平局！';
-  const desc = outcome==='win'?`10 题比拼，你以 ${state.playerScore} : ${state.aiScore} 领先获胜，太棒了！`
-             : outcome==='lose'?`10 题比拼，AI 以 ${state.aiScore} : ${state.playerScore} 领先，再来一局赢回来！`
+  const duo=state.mode==='duo';
+  const emoji = outcome==='win'?'🏆':outcome==='lose'?(duo?'🎉':'👻'):'🤝';
+  const title = duo
+    ? (outcome==='win'?'玩家1 获胜！':outcome==='lose'?'玩家2 获胜！':'平局！')
+    : (outcome==='win'?'你赢了！':outcome==='lose'?'AI 赢了…':'平局！');
+  const pName=duo?'玩家1':'你', aName=duo?'玩家2':'AI';
+  const desc = outcome==='win'?`10 题比拼，${pName}以 ${state.playerScore} : ${state.aiScore} 领先获胜，太棒了！`
+             : outcome==='lose'?`10 题比拼，${aName}以 ${state.aiScore} : ${state.playerScore} 领先，再来一局赢回来！`
              : `10 题比拼，双方 ${state.playerScore} : ${state.aiScore} 打平，势均力敌！`;
   $('#result-emoji').textContent=emoji;
   $('#result-title').textContent=title;
   $('#result-desc').textContent=desc;
   const rate=state.round?Math.round(state.playerScore/state.round*100):0;
   $('#result-stats').innerHTML=`
-    <div class="stat"><b>${state.playerScore}</b><span>你的得分</span></div>
-    <div class="stat"><b>${state.aiScore}</b><span>AI 得分</span></div>
-    <div class="stat"><b>${rate}%</b><span>正确率</span></div>
+    <div class="stat"><b>${state.playerScore}</b><span>${pName}的得分</span></div>
+    <div class="stat"><b>${state.aiScore}</b><span>${aName}得分</span></div>
+    <div class="stat"><b>${rate}%</b><span>${duo?'玩家1正确率':'正确率'}</span></div>
     <div class="stat"><b>${state.round}</b><span>总题数</span></div>`;
   // 结算表情按最终胜负切换（答题过程中仍按实时优势）
   renderFaces(outcome);
@@ -1275,16 +1437,25 @@ function bindEvents(){
       playSfx('click');
     });
   });
-  // AI 对手
+  // AI 对手 / 双人对战
   $$('#opp-row .opp-card').forEach(btn=>{
     btn.addEventListener('click',()=>{
       $$('#opp-row .opp-card').forEach(b=>b.classList.remove('active'));
       btn.classList.add('active');
-      state.accuracy=Number(btn.dataset.acc);
-      state.opponentIndex=$$('#opp-row .opp-card').indexOf(btn);
+      if(btn.dataset.mode==='duo'){
+        state.mode='duo';
+        $('#opp-title').innerHTML='👥 双人对战模式 <span class="tiny">（同一台设备，轮流答题，答对多者获胜）</span>';
+      }else{
+        state.mode='ai';
+        state.accuracy=Number(btn.dataset.acc);
+        state.opponentIndex=$$('#opp-row .opp-card').indexOf(btn);
+        $('#opp-title').innerHTML='👾 选择你的 AI 对手 <span class="tiny">（正确率越高，越难赢）</span>';
+      }
       playSfx('click');
     });
   });
+  // 交接按钮
+  $('#btn-handoff').addEventListener('click',()=>{ unlockAudio(); playSfx('click'); startP2Turn(); });
   // 关卡开始
   $$('#level-row .level-btn').forEach(btn=>{
     btn.addEventListener('click',()=>{
@@ -1349,6 +1520,7 @@ window.__BAHE_TEST__ = {
   computeDelta, computeOutcome, getQuestion,
   makeMathQuestion, makePinyinQuestion, makeEnglishQuestion,
   startGame, onAnswer, onTimeout, settleRound, nextRound, finish, showScreen,
+  onDuoAnswer, openHandoff, startP2Turn, settleDuoRound,
   renderFaces, renderRope, renderDots, buildRopeMarks,
   startCountdown, stopCountdown, renderTimer,
   setDelay:(ms)=>{ CONFIG.ROUND_DELAY=ms; },
