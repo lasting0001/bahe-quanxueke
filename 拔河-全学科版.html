@@ -17,10 +17,13 @@
   --shadow:0 10px 36px rgba(0,0,0,.45);
   --glow-purple:0 0 18px rgba(168,85,247,.55);
 }
-*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;
+  -webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;
+  -webkit-touch-callout:none;-webkit-user-drag:none}
 .hidden{display:none!important}
 html,body{min-height:100%;width:100%}
 body{
+  touch-action:manipulation;   /* 禁掉双击缩放判定，保留滚动与捏合 */
   font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,sans-serif;
   background:
     radial-gradient(ellipse at 18% 8%,rgba(88,40,150,.35) 0%,transparent 52%),
@@ -222,7 +225,13 @@ body{
   font-size:clamp(17px,min(2.4vh,1.9vw),30px);font-weight:800;
   border:1.5px solid rgba(168,85,247,.4);background:rgba(45,32,78,.75);color:var(--text);
   transition:.15s;min-height:56px;line-height:1.25;
+  /* 触摸：去掉双击缩放/长按选择判定，保证多指同时点击能各自生效 */
+  touch-action:manipulation;-webkit-touch-callout:none;
 }
+.opt.pressed{transform:scale(.97);filter:brightness(1.18);border-color:var(--purple-soft)}
+/* 页面无需滚动时（平板横竖屏常见情况），彻底关掉选项上的手势判定，
+   避免双指同时按下被浏览器当成捏合而取消作答；需要滚动时保持 manipulation */
+body.no-scroll-view .opt{touch-action:none}
 .opt:hover:not(:disabled){border-color:var(--purple-soft);background:rgba(90,55,150,.6);transform:translateY(-1px)}
 .opt:disabled{cursor:default}
 .opt.correct{background:linear-gradient(135deg,#047857,var(--green));border-color:#6ee7b7;box-shadow:0 0 16px rgba(16,185,129,.6)}
@@ -1658,6 +1667,60 @@ function later(fn, ms){
   state.timers.push(t);
   return t;
 }
+
+/* ==================== 触摸/指针统一作答 ====================
+ * 背景：click 是"单指手势"事件，屏幕上同时有两个触点时浏览器不再合成 click，
+ *      双人对战两人同时点各自的按钮会双双失效。改为以 pointer 事件为主：
+ *      - pointerdown：记录该 pointerId 的起点（多指互不干扰），给出按下反馈
+ *      - pointerup  ：位移 ≤ TAP_MOVE_TOL 且时长 ≤ TAP_MAX_MS 才算作答（滑动/长按不算）
+ *      - pointercancel：被浏览器接管（缩放/滚动），直接放弃
+ *      - click      ：仅作为鼠标 / 键盘(Enter/Space) / 无障碍的兜底，并对刚处理过的
+ *                     触摸补发 click 做去重，避免同一操作计两次
+ * ============================================================ */
+const TAP_MOVE_TOL = 14;      // 允许的手指位移(px)，超过视为滑动
+const TAP_MAX_MS = 800;       // 超过则视为长按，不作答
+const CLICK_DEDUPE_MS = 800;  // 触摸处理后再收到 click 的抑制窗口
+const activePointers = new Map();   // pointerId -> {x, y, t, el}
+
+function bindTap(el, handler){
+  el.addEventListener('pointerdown', (e)=>{
+    if(e.pointerType==='mouse' && e.button!==0) return;   // 鼠标只认左键
+    activePointers.set(e.pointerId, { x:e.clientX, y:e.clientY, t:Date.now(), el });
+    el.classList.add('pressed');
+  }, { passive:true });
+
+  const settle = (e)=>{
+    const st = activePointers.get(e.pointerId);
+    if(!st || st.el!==el) return;
+    activePointers.delete(e.pointerId);
+    el.classList.remove('pressed');
+    // 只要指针抬起/取消过，就必须抑制浏览器随后补发的 click——
+    // 否则长按、拖动的"无效操作"会被 click 兜底路径当成一次点击
+    el._tapAt = Date.now();
+    if(e.type==='pointercancel') return;                  // 被缩放/滚动接管，不作答
+    if(Math.hypot(e.clientX-st.x, e.clientY-st.y) > TAP_MOVE_TOL) return;  // 滑动了
+    if(Date.now()-st.t > TAP_MAX_MS) return;              // 长按
+    handler(e);
+  };
+  el.addEventListener('pointerup', settle, { passive:true });
+  el.addEventListener('pointercancel', settle, { passive:true });
+
+  el.addEventListener('click', (e)=>{
+    if(Date.now() - (el._tapAt||0) < CLICK_DEDUPE_MS) return;   // 触摸后浏览器补发的 click
+    handler(e);
+  });
+}
+// 页面切走/失焦时清空按下态，避免卡住
+function clearPressedState(){
+  activePointers.clear();
+  $$('.opt.pressed').forEach(el=>el.classList.remove('pressed'));
+}
+// 按"当前页面是否需要滚动"决定是否锁死选项上的手势：
+// 不需要滚动时锁死（防止双指被当成捏合缩放而取消作答），需要滚动时保留手势
+function syncGestureLock(){
+  const needScroll = document.documentElement.scrollHeight > window.innerHeight + 2;
+  document.body.classList.toggle('no-scroll-view', !needScroll);
+}
 function clearTimers(){
   state.timers.forEach(clearTimeout);
   state.timers = [];
@@ -2131,6 +2194,7 @@ function showScreen(name){
     stopCountdown();
     stopDuoTimers();
     stopCelebrate();
+    clearPressedState();
   }
 }
 function showToast(msg, isError=false){
@@ -2335,10 +2399,11 @@ function renderQuestion(){
   box.innerHTML='';
   q.options.forEach((opt,i)=>{
     const b=document.createElement('button');
+    b.type='button';
     b.className='opt';
     b.dataset.index=String(i);
     b.textContent=`${'ABCD'[i]}. ${opt}`;
-    b.addEventListener('click', ()=>onAnswer(i));
+    bindTap(b, ()=>onAnswer(i));
     box.appendChild(b);
   });
   $('#feedback').textContent='选择一个正确答案';
@@ -2394,6 +2459,7 @@ function startGame(opts){
   prepareRoundQuestions();
   if(duo) setupDuo();
   else nextRound();
+  later(syncGestureLock, 30);   // 布局稳定后重新判断是否需要滚动
 }
 function nextRound(){
   if(state.finished) return;
@@ -2521,10 +2587,11 @@ function renderDuoQuestion(side){
   el.opts.innerHTML='';
   q.options.forEach((opt,i)=>{
     const b=document.createElement('button');
+    b.type='button';
     b.className='opt';
     b.dataset.index=String(i);
     b.textContent=`${'ABCD'[i]}. ${opt}`;
-    b.addEventListener('click', ()=>onDuoSideAnswer(side, i));
+    bindTap(b, ()=>onDuoSideAnswer(side, i));
     el.opts.appendChild(b);
   });
   el.fb.textContent = state.duoReady ? '请选择你的答案' : `准备…`;
@@ -2639,6 +2706,7 @@ function renderDuoDone(side){
   el.num.textContent='✓';
   el.num.className='timer-num';
   el.fill.style.width='100%';
+  syncGestureLock();   // 完成态会改变内容高度，重新判断是否需要滚动
 }
 function syncDuoScore(){
   state.playerScore=state.duo.p1.score;
@@ -2809,6 +2877,12 @@ function bindEvents(){
   const bootAudio=()=>{ unlockAudio(); if(!state.muted) startBGM(); };
   document.addEventListener('pointerdown', bootAudio, { once:true });
   document.addEventListener('keydown', bootAudio, { once:true });
+  // 失焦/切后台时清理按下态，避免回来时残留高亮或悬挂指针
+  window.addEventListener('blur', clearPressedState);
+  document.addEventListener('visibilitychange', ()=>{ if(document.hidden) clearPressedState(); });
+  // 视口变化时重新判断是否需要滚动
+  window.addEventListener('resize', syncGestureLock);
+  window.addEventListener('orientationchange', ()=>setTimeout(syncGestureLock, 160));
   // 声音开关
   $('#btn-mute').addEventListener('click',()=>{ setMuted(!state.muted); });
   // 全屏
@@ -2898,6 +2972,7 @@ function init(){
   syncFsButton();
   renderRope();
   showScreen('menu');
+  syncGestureLock();
 }
 
 /* ==================== 测试钩子（白盒测试用，不影响正常玩法） ==================== */
@@ -2912,6 +2987,9 @@ window.__BAHE_TEST__ = {
   renderDuoQuestion, startDuoTimer, stopDuoTimers,
   renderFaces, renderRope, renderDots, buildRopeMarks,
   startCountdown, stopCountdown, renderTimer,
+  // 触摸/指针
+  bindTap, clearPressedState, syncGestureLock, TAP_MOVE_TOL, TAP_MAX_MS, CLICK_DEDUPE_MS,
+  getPointerCount:()=>activePointers.size,
   // 音频 / 特效
   playSfx, startBGM, stopBGM, setMuted, celebrate, stopCelebrate, startReadyCountdown,
   SFX_LOG, BGM_NOTES, BGM_STEP, BGM_BEATS,
